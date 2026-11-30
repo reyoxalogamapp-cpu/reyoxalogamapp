@@ -1,0 +1,15 @@
+# Dependensi & hasil build
+node_modules
+dist
+*.tsbuildinfo
+
+# Kunci & variabel lingkungan: JANGAN di-commit
+.env
+.env.*
+!.env.example
+
+# Lain-lain
+.DS_Store
+*.log
+.vscode/*
+!.vscode/extensions.json

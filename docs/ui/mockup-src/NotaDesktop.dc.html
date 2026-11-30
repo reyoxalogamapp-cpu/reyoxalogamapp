@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Tulis nota (desktop) — aplikasi rongsok logam</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8C6A1C}a:hover{color:#6E5215}
+</style>
+</helmet>
+<div style="min-height: 960px; display: flex; flex-wrap: wrap; background: #F5F4F1; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: #1A1D21">
+  <nav aria-label="Menu utama" style="flex: 1 1 220px; max-width: 240px; background: #0B0B0B; padding: 24px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 0 8px 22px">
+      <img src="/logo-reyoxa.png" alt="Logo Reyoxa Logam" style="width: 52px; height: 52px; object-fit: contain;">
+      <div style="display: flex; flex-direction: column"><span style="font-weight: 800; font-size: 15px; color: #FFFFFF">Reyoxa Logam</span><span style="font-size: 12px; color: #DCC98F">Jual beli rongsok</span></div>
+    </div>
+    <a href="Main.dc.html" style="display: block; padding: 11px 14px; border-radius: 10px; color: #E8DDB8; font-size: 14px; text-decoration: none">Beranda</a>
+    <a href="NotaDesktop.dc.html" style="display: block; padding: 11px 14px; border-radius: 10px; background: linear-gradient(180deg, #E8C766, #B8892B); color: #0B0B0B; font-weight: 700; font-size: 14px; text-decoration: none">Nota baru</a>
+    <a href="NotaPDF.dc.html" style="display: block; padding: 11px 14px; border-radius: 10px; color: #E8DDB8; font-size: 14px; text-decoration: none">Daftar nota</a>
+    <a href="Audit.dc.html" style="display: block; padding: 11px 14px; border-radius: 10px; color: #E8DDB8; font-size: 14px; text-decoration: none">Audit &amp; keuntungan</a>
+    <a href="BukuBesar.dc.html" style="display: block; padding: 11px 14px; border-radius: 10px; color: #E8DDB8; font-size: 14px; text-decoration: none">Buku besar &amp; neraca</a>
+    <a href="Laporan.dc.html" style="display: block; padding: 11px 14px; border-radius: 10px; color: #E8DDB8; font-size: 14px; text-decoration: none">Laporan owner</a>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; padding: 28px 36px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px">
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 13px; color: #5E6670">Minggu, 29 November 2026 · contoh data</span><h1 style="margin: 0; font-size: 28px; font-weight: 800; color: #0B0B0B">Nota Baru</h1></div>
+      <div role="tablist" aria-label="Jenis nota" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: #0B0B0B; border-radius: 14px; padding: 4px; width: 380px; max-width: 100%">
+        <button type="button" role="tab" aria-selected="{{ selBeli }}" onClick="{{ toBeli }}" style="{{ beliStyle }}">Beli</button>
+        <button type="button" role="tab" aria-selected="{{ selJual }}" onClick="{{ toJual }}" style="{{ jualStyle }}">Jual</button>
+        <button type="button" role="tab" aria-selected="{{ selLangsung }}" onClick="{{ toLangsung }}" style="{{ langsungStyle }}">Langsung</button>
+      </div>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+      <div style="flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+        <section aria-label="Customer" style="background: #FFFFFF; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+          <sc-if value="{{ bukanLangsung }}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px"><span style="font-size: 13px; font-weight: 700; color: #5E6670; min-width: 160px">{{ pihakLabel }}</span><button type="button" onClick="{{ pilihPihak }}" style="flex: 1 1 260px; height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid #D6D2CA; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 700; color: #1A1D21; display: flex; align-items: center; justify-content: space-between; cursor: pointer">{{ pihak }}<span style="font-size: 13px; color: #8C6A1C">Pilih / buat baru ▾</span></button></div>
+          </sc-if>
+          <sc-if value="{{ isLangsung }}" hint-placeholder-val="{{ false }}">
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+              <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 700; color: #5E6670">Penjual</span><button type="button" onClick="{{ pilihPenjual }}" style="height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid #D6D2CA; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 700; color: #1A1D21; text-align: left; cursor: pointer">{{ penjual }} ▾</button></div>
+              <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 13px; font-weight: 700; color: #5E6670">Pembeli</span><button type="button" onClick="{{ pilihPembeli }}" style="height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid #D6D2CA; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 700; color: #1A1D21; text-align: left; cursor: pointer">{{ pembeli }} ▾</button></div>
+            </div>
+          </sc-if>
+          <sc-if value="{{ pickerOpen }}" hint-placeholder-val="{{ false }}">
+            <div style="border: 2px solid #8C6A1C; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: #FFFCF2">
+              <div style="display: flex; gap: 8px; align-items: center"><span style="font-size: 13px; font-weight: 800; min-width: 110px">{{ pickerTitle }}</span><input type="search" placeholder="Cari atau ketik nama baru…" value="{{ q }}" onChange="{{ setQ }}" aria-label="Cari nama customer" style="flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #D6D2CA; font: inherit; font-size: 15px; background: #FFFFFF"><button type="button" onClick="{{ tutupPicker }}" aria-label="Tutup daftar nama" style="width: 44px; height: 44px; border: none; background: transparent; font: inherit; font-size: 20px; cursor: pointer">×</button></div>
+              <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+                <sc-for list="{{ opsi }}" as="o" hint-placeholder-count="6">
+                  <button type="button" onClick="{{ o.pick }}" style="height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #ECEAE5; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; color: #1A1D21; text-align: left; cursor: pointer">{{ o.nama }}</button>
+                </sc-for>
+              </div>
+              <sc-if value="{{ bisaTambah }}" hint-placeholder-val="{{ false }}">
+                <button type="button" onClick="{{ tambahNama }}" style="height: 44px; padding: 0 12px; border-radius: 10px; border: 1px dashed #8C6A1C; background: #F7EFD8; font: inherit; font-size: 15px; font-weight: 800; color: #6E5215; text-align: left; cursor: pointer">{{ labelTambah }}</button>
+              </sc-if>
+            </div>
+          </sc-if>
+        </section>
+
+        <section aria-label="Pilih barang" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px">
+          <sc-for list="{{ barang }}" as="g" hint-placeholder-count="5">
+            <button type="button" aria-pressed="{{ g.pressed }}" onClick="{{ g.pick }}" style="{{ g.style }}"><span style="font-size: 15px; font-weight: 800">{{ g.nama }}</span><span style="font-size: 12px">{{ g.stok }}</span><span style="font-size: 12px">{{ g.hpp }}</span></button>
+          </sc-for>
+        </section>
+
+        <section aria-label="Berat dan harga" style="background: #FFFFFF; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: #3A4149">Berat timbang (kg)
+              <input type="text" inputmode="decimal" placeholder="0" value="{{ kotor }}" onChange="{{ setKotor }}" style="height: 50px; padding: 0 12px; border-radius: 12px; border: 2px solid #0B0B0B; font: inherit; font-size: 20px; font-weight: 800; color: #1A1D21; background: #FFFFFF; width: 100%; box-sizing: border-box">
+            </label>
+            <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: #3A4149">Potongan kotor (kg)
+              <input type="text" inputmode="decimal" placeholder="0" value="{{ pot }}" onChange="{{ setPot }}" style="height: 50px; padding: 0 12px; border-radius: 12px; border: 1px solid #D6D2CA; font: inherit; font-size: 20px; font-weight: 700; color: #1A1D21; background: #FFFFFF; width: 100%; box-sizing: border-box">
+            </label>
+          </div>
+          <div>
+            <sc-if value="{{ bukanLangsung }}" hint-placeholder-val="{{ true }}">
+              <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: #3A4149">{{ hargaLabel }}
+                <input type="text" inputmode="numeric" value="{{ hargaText }}" onChange="{{ setHarga }}" style="height: 50px; padding: 0 12px; border-radius: 12px; border: 1px solid #D6D2CA; font: inherit; font-size: 20px; font-weight: 800; color: #1A1D21; background: #FFFFFF; width: 100%; box-sizing: border-box">
+              </label>
+            </sc-if>
+            <sc-if value="{{ isLangsung }}" hint-placeholder-val="{{ false }}">
+              <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+                <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: #3A4149">Harga beli /kg (Rp)
+                  <input type="text" inputmode="numeric" value="{{ hbText }}" onChange="{{ setHb }}" style="height: 50px; padding: 0 12px; border-radius: 12px; border: 1px solid #D6D2CA; font: inherit; font-size: 20px; font-weight: 800; color: #1A1D21; background: #FFFFFF; width: 100%; box-sizing: border-box">
+                </label>
+                <label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: #3A4149">Harga jual /kg (Rp)
+                  <input type="text" inputmode="numeric" value="{{ hjText }}" onChange="{{ setHj }}" style="height: 50px; padding: 0 12px; border-radius: 12px; border: 2px solid #8C6A1C; font: inherit; font-size: 20px; font-weight: 800; color: #1A1D21; background: #FFFFFF; width: 100%; box-sizing: border-box">
+                </label>
+              </div>
+            </sc-if>
+          </div>
+          <div aria-live="polite" style="{{ hasilBoxStyle }}">
+            <span style="font-size: 13px; font-weight: 600">{{ rumus }}</span>
+            <span style="font-size: 26px; font-weight: 800">{{ hasil }}</span>
+            <span style="font-size: 13px; font-weight: 700">{{ info1 }}</span>
+            <span style="font-size: 13px">{{ info2 }}</span>
+          </div>
+          <button type="button" onClick="{{ tambah }}" disabled="{{ tidakBisa }}" style="height: 50px; border-radius: 14px; border: 2px solid #8C6A1C; background: #FFFFFF; color: #8C6A1C; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer">+ Tambah ke Nota</button>
+        </section>
+      </div>
+
+      <aside aria-label="Pratinjau nota A4" style="flex: 1 1 520px; max-width: 700px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 14px; font-weight: 800; color: #3A4149">Pratinjau nota · A4</span><span style="font-size: 12px; color: #5E6670">ikut berubah saat mengetik</span></div>
+        <article style="background: #FFFFFF; border-radius: 4px; padding: 36px 36px 40px; box-shadow: 0 2px 14px rgba(31,41,51,0.14); display: flex; flex-direction: column; gap: 16px; font-size: 13px; min-height: 640px; box-sizing: border-box">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #0B0B0B; padding-bottom: 14px; gap: 12px"><div style="display: flex; align-items: center; gap: 10px"><img src="/logo-reyoxa.png" alt="Logo Reyoxa Logam" style="width: 64px; height: 64px; object-fit: contain;"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 18px; font-weight: 800">REYOXA LOGAM</span><span style="color: #4A525B">[Alamat lengkap]</span><span style="color: #4A525B">WA [Nomor]</span></div></div><div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px"><span style="font-size: 22px; font-weight: 800; color: #8C6A1C">{{ judulNota }}</span><span style="color: #4A525B">No. (otomatis) · 29 Nov 2026</span></div></div>
+          <div style="background: #F5F4F1; border-radius: 6px; padding: 10px 12px"><span style="color: #5E6670">{{ kepadaLabel }}</span><br><b style="font-size: 15px">{{ kepadaNama }}</b></div>
+          <div style="overflow-x: auto">
+            <table style="width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; min-width: 460px">
+              <thead><tr style="background: #0B0B0B; color: #FFFFFF; text-align: left"><th style="padding: 8px 6px; font-weight: 700">No</th><th style="padding: 8px 6px; font-weight: 700">Barang</th><th style="padding: 8px 6px; font-weight: 700; text-align: right">Timbang</th><th style="padding: 8px 6px; font-weight: 700; text-align: right">Potongan</th><th style="padding: 8px 6px; font-weight: 700; text-align: right">Bersih (kg)</th><th style="padding: 8px 6px; font-weight: 700; text-align: right">Harga/kg</th><th style="padding: 8px 6px; font-weight: 700; text-align: right">Jumlah (Rp)</th><th style="padding: 8px 2px"><span style="position: absolute; left: -9999px">Hapus</span></th></tr></thead>
+              <tbody>
+                <sc-for list="{{ rows }}" as="r" hint-placeholder-count="2">
+                  <tr style="border-bottom: 1px solid #D6D2CA"><td style="padding: 9px 6px">{{ r.no }}</td><td style="padding: 9px 6px; font-weight: 700">{{ r.jenis }}</td><td style="padding: 9px 6px; text-align: right">{{ r.kotor }}</td><td style="padding: 9px 6px; text-align: right">{{ r.pot }}</td><td style="padding: 9px 6px; text-align: right">{{ r.bersih }}</td><td style="padding: 9px 6px; text-align: right">{{ r.hargaNota }}</td><td style="padding: 9px 6px; text-align: right; font-weight: 700">{{ r.jumlahNota }}</td><td style="padding: 4px 2px"><button type="button" aria-label="Hapus baris" onClick="{{ r.hapus }}" style="width: 36px; height: 36px; border: none; background: transparent; color: #A11B1B; font: inherit; font-size: 18px; cursor: pointer">×</button></td></tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+          <div style="display: flex; justify-content: flex-end"><div style="display: flex; flex-direction: column; gap: 6px; min-width: 260px"><div style="display: flex; justify-content: space-between"><span>Total berat bersih</span><span>{{ totalKgLabel }}</span></div><div style="display: flex; justify-content: space-between; font-size: 18px; font-weight: 800; border-top: 2px solid #0B0B0B; padding-top: 8px"><span>TOTAL</span><span>{{ totalNotaLabel }}</span></div></div></div>
+          <span style="font-style: italic; color: #3A4149">Terbilang: {{ terbilang }}</span>
+          <sc-if value="{{ isLangsung }}" hint-placeholder-val="{{ false }}">
+            <span style="background: #E3F4E9; color: #1D6B3A; border-radius: 6px; padding: 8px 10px; font-weight: 700">{{ catatanLangsung }}</span>
+          </sc-if>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 60px; text-align: center; margin-top: auto; padding-top: 40px"><span style="border-top: 1px solid #1A1D21; padding-top: 6px">{{ kepadaLabel }}</span><span style="border-top: 1px solid #1A1D21; padding-top: 6px">Hormat kami</span></div>
+        </article>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px">
+          <a href="NotaPDF.dc.html" style="flex: 1 1 200px; height: 52px; border-radius: 14px; background: linear-gradient(180deg, #E8C766, #B8892B); color: #0B0B0B; font-size: 15px; font-weight: 800; text-decoration: none; display: flex; align-items: center; justify-content: center">{{ tombolSimpan }} &amp; Print A4</a>
+          <button type="button" style="flex: 1 1 160px; height: 52px; border-radius: 14px; border: 2px solid #0B0B0B; background: #FFFFFF; color: #0B0B0B; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer">Kirim PDF ke WA</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  state = {
+    mode: 'beli',
+    cust: ['Pak Slamet', 'Bu Sri', 'Pak Darto', 'Pabrik C', 'Pabrik D', 'CV Logam Makmur'],
+    pihak: 'Pak Slamet', penjual: 'Pak Darto', pembeli: 'Pabrik C',
+    target: null, q: '',
+    jenis: 'Tembaga', kotor: '12,5', pot: '0,5', harga: '', hb: '', hj: '',
+    lines: [{ id: 1, jenis: 'Aluminium', kotor: 30, pot: 1, harga: 25000, hb: 0, hj: 0 }],
+    nextId: 2
+  };
+  renderVals() {
+    const BRG = [
+      { nama: 'Tembaga', stok: 245.5, hpp: 120000, beli: 122000, jual: 126000 },
+      { nama: 'Kuningan', stok: 180, hpp: 75000, beli: 76000, jual: 79000 },
+      { nama: 'Aluminium', stok: 1250, hpp: 25000, beli: 25000, jual: 27000 },
+      { nama: 'Besi', stok: 8400, hpp: 5000, beli: 5100, jual: 5600 },
+      { nama: 'Stainless', stok: 320, hpp: 18000, beli: 18000, jual: 19500 }
+    ];
+    const s = this.state;
+    const L = s.mode === 'langsung', B = s.mode === 'beli';
+    const kg = (t) => { const n = Number(String(t == null ? '' : t).trim().replace(',', '.')); return isFinite(n) && n > 0 ? n : 0; };
+    const rp = (t) => Number(String(t == null ? '' : t).replace(/\D/g, '')) || 0;
+    const fKg = (n) => n.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const fN = (n) => Math.round(n).toLocaleString('id-ID');
+    const fRp = (n) => (n < 0 ? '−Rp ' : 'Rp ') + fN(Math.abs(n));
+    const b = BRG.find((x) => x.nama === s.jenis) || BRG[0];
+    const kotor = kg(s.kotor), pot = kg(s.pot), bersih = Math.max(kotor - pot, 0);
+    const harga = s.harga !== '' ? rp(s.harga) : (B ? b.beli : b.jual);
+    const hb = s.hb !== '' ? rp(s.hb) : b.beli;
+    const hj = s.hj !== '' ? rp(s.hj) : b.jual;
+
+    const tabOn = 'height: 44px; border-radius: 10px; border: none; background: #FFFFFF; color: #0B0B0B; font-family: inherit; font-size: 14px; font-weight: 800; cursor: pointer;';
+    const tabOff = 'height: 44px; border-radius: 10px; border: none; background: transparent; color: #FFFFFF; font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer;';
+    const cardBase = 'display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 14px; font-family: inherit; text-align: left; cursor: pointer; min-height: 72px;';
+    const cardOn = cardBase + ' background: linear-gradient(180deg, #E8C766, #B8892B); color: #0B0B0B; border: 2px solid #B8892B;';
+    const cardOff = cardBase + ' background: #FFFFFF; color: #1A1D21; border: 2px solid #E3E0DA;';
+
+    const barang = BRG.map((x) => ({
+      nama: x.nama, stok: 'Stok ' + fKg(x.stok) + ' kg', hpp: 'HPP rata-rata ' + fN(x.hpp),
+      pressed: x.nama === s.jenis ? 'true' : 'false', style: x.nama === s.jenis ? cardOn : cardOff,
+      pick: () => this.setState({ jenis: x.nama, harga: '', hb: '', hj: '' })
+    }));
+
+    const q = s.q.trim().toLowerCase();
+    const opsi = s.cust.filter((n) => n.toLowerCase().indexOf(q) >= 0).slice(0, 6).map((n) => ({
+      nama: n, pick: () => this.setState({ [s.target]: n, target: null, q: '' })
+    }));
+    const bisaTambah = q !== '' && !s.cust.some((n) => n.toLowerCase() === q);
+    const buka = (t) => () => this.setState({ target: t, q: '' });
+
+    let rumus, hasil, info1 = '', info2 = '', warn = false;
+    if (L) {
+      rumus = 'Untung = ' + fKg(bersih) + ' kg × (' + fN(hj) + ' − ' + fN(hb) + ')';
+      hasil = fRp(bersih * (hj - hb));
+      info1 = 'Bayar ke penjual ' + fRp(bersih * hb) + ' · tagih ke pembeli ' + fRp(bersih * hj);
+      info2 = 'Stok gudang tidak berubah';
+    } else if (B) {
+      const sb = b.stok + bersih;
+      const hppBaru = sb > 0 ? (b.stok * b.hpp + bersih * harga) / sb : b.hpp;
+      rumus = 'Bersih ' + fKg(bersih) + ' kg × ' + fRp(harga);
+      hasil = fRp(bersih * harga);
+      info1 = 'Stok ' + b.nama + ' jadi ' + fKg(sb) + ' kg';
+      info2 = 'HPP rata-rata jadi ' + fRp(hppBaru) + '/kg (sebelumnya ' + fN(b.hpp) + ')';
+    } else {
+      warn = bersih > b.stok;
+      rumus = 'Bersih ' + fKg(bersih) + ' kg × ' + fRp(harga);
+      hasil = fRp(bersih * harga);
+      info1 = warn ? 'Stok tidak cukup! Sisa ' + fKg(b.stok) + ' kg' : 'Stok ' + b.nama + ' jadi ' + fKg(b.stok - bersih) + ' kg';
+      info2 = 'Perkiraan untung (jual − HPP ' + fN(b.hpp) + '): ' + fRp(bersih * (harga - b.hpp));
+    }
+
+    const rows = s.lines.map((l, i) => {
+      const bb = Math.max(l.kotor - l.pot, 0), isL = l.hj > 0;
+      const hn = isL ? l.hj : l.harga;
+      return {
+        no: i + 1, jenis: l.jenis, kotor: fKg(l.kotor), pot: fKg(l.pot), bersih: fKg(bb),
+        hargaNota: fN(hn), jumlahNota: fN(bb * hn),
+        desc: isL ? fKg(bb) + ' kg · beli ' + fN(l.hb) + ' → jual ' + fN(l.hj) : fKg(l.kotor) + ' − ' + fKg(l.pot) + ' = ' + fKg(bb) + ' kg × ' + fN(l.harga),
+        nilai: isL ? 'untung ' + fN(bb * (l.hj - l.hb)) : fN(bb * l.harga),
+        hapus: () => this.setState({ lines: s.lines.filter((x) => x.id !== l.id) })
+      };
+    });
+    const sum = (f) => s.lines.reduce((a, l) => a + f(l, Math.max(l.kotor - l.pot, 0)), 0);
+    const totalKg = sum((l, bb) => bb);
+    const totalNota = sum((l, bb) => Math.round(bb * (l.hj > 0 ? l.hj : l.harga)));
+    const totalBeliL = sum((l, bb) => Math.round(bb * l.hb));
+    const untung = sum((l, bb) => (l.hj > 0 ? Math.round(bb * (l.hj - l.hb)) : 0));
+
+    const sat = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
+    const tb = (n) => {
+      n = Math.floor(n);
+      if (n < 12) return sat[n];
+      if (n < 20) return tb(n - 10) + ' belas';
+      if (n < 100) return tb(Math.floor(n / 10)) + ' puluh' + (n % 10 ? ' ' + tb(n % 10) : '');
+      if (n < 200) return 'seratus' + (n - 100 ? ' ' + tb(n - 100) : '');
+      if (n < 1000) return tb(Math.floor(n / 100)) + ' ratus' + (n % 100 ? ' ' + tb(n % 100) : '');
+      if (n < 2000) return 'seribu' + (n - 1000 ? ' ' + tb(n - 1000) : '');
+      if (n < 1e6) return tb(Math.floor(n / 1000)) + ' ribu' + (n % 1000 ? ' ' + tb(n % 1000) : '');
+      if (n < 1e9) return tb(Math.floor(n / 1e6)) + ' juta' + (n % 1e6 ? ' ' + tb(n % 1e6) : '');
+      return tb(Math.floor(n / 1e9)) + ' miliar' + (n % 1e9 ? ' ' + tb(n % 1e9) : '');
+    };
+    const terbilangTxt = totalNota > 0 ? tb(totalNota) : 'nol';
+    const terbilang = terbilangTxt.charAt(0).toUpperCase() + terbilangTxt.slice(1) + ' rupiah';
+
+    const pindah = (m) => () => this.setState({ mode: m, harga: '', hb: '', hj: '', lines: [], target: null });
+    const boxBase = 'border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px;';
+
+    return {
+      selBeli: B ? 'true' : 'false', selJual: s.mode === 'jual' ? 'true' : 'false', selLangsung: L ? 'true' : 'false',
+      beliStyle: B ? tabOn : tabOff, jualStyle: s.mode === 'jual' ? tabOn : tabOff, langsungStyle: L ? tabOn : tabOff,
+      toBeli: pindah('beli'), toJual: pindah('jual'), toLangsung: pindah('langsung'),
+      isLangsung: L, bukanLangsung: !L,
+      pihakLabel: B ? 'Penjual (dari daftar customer)' : 'Pembeli (dari daftar customer)',
+      pihak: s.pihak, penjual: s.penjual, pembeli: s.pembeli,
+      pilihPihak: buka('pihak'), pilihPenjual: buka('penjual'), pilihPembeli: buka('pembeli'),
+      pickerOpen: s.target !== null,
+      pickerTitle: s.target === 'pembeli' ? 'Pilih pembeli' : s.target === 'penjual' ? 'Pilih penjual' : (B ? 'Pilih penjual' : 'Pilih pembeli'),
+      tutupPicker: () => this.setState({ target: null, q: '' }),
+      q: s.q, setQ: (e) => this.setState({ q: e.target.value }),
+      opsi, bisaTambah,
+      labelTambah: '+ Buat nama baru "' + s.q.trim() + '"',
+      tambahNama: () => { const n = s.q.trim(); if (!n) return; this.setState({ cust: s.cust.concat([n]), [s.target]: n, target: null, q: '' }); },
+      barang, jenis: b.nama,
+      stokTerpilih: 'Stok ' + fKg(b.stok) + ' kg', hppTerpilih: 'HPP rata-rata ' + fRp(b.hpp) + '/kg',
+      kotor: s.kotor, pot: s.pot,
+      setKotor: (e) => this.setState({ kotor: e.target.value }), setPot: (e) => this.setState({ pot: e.target.value }),
+      hargaLabel: B ? 'Harga beli per kg (Rp, bisa diubah)' : 'Harga jual per kg (Rp, bisa diubah)',
+      hargaText: s.harga !== '' ? s.harga : fN(B ? b.beli : b.jual),
+      setHarga: (e) => this.setState({ harga: e.target.value }),
+      hbText: s.hb !== '' ? s.hb : fN(b.beli), hjText: s.hj !== '' ? s.hj : fN(b.jual),
+      setHb: (e) => this.setState({ hb: e.target.value }), setHj: (e) => this.setState({ hj: e.target.value }),
+      rumus, hasil, info1, info2,
+      hasilBoxStyle: warn ? boxBase + ' background: #FDE8E8; color: #A11B1B;' : boxBase + ' background: #F7EFD8; color: #6E5215;',
+      tidakBisa: bersih <= 0 || warn,
+      tambah: () => {
+        if (bersih <= 0 || warn) return;
+        const baris = L ? { id: s.nextId, jenis: b.nama, kotor, pot, harga: 0, hb, hj } : { id: s.nextId, jenis: b.nama, kotor, pot, harga, hb: 0, hj: 0 };
+        this.setState({ lines: s.lines.concat([baris]), nextId: s.nextId + 1, kotor: '', pot: '', harga: '', hb: '', hj: '' });
+      },
+      rows, kosong: s.lines.length === 0,
+      ringkas: L ? 'Untung · ' + s.lines.length + ' barang · ' + fKg(totalKg) + ' kg' : s.lines.length + ' barang · ' + fKg(totalKg) + ' kg',
+      totalLabel: L ? fRp(untung) : fRp(totalNota),
+      tombolSimpan: L ? 'Simpan 2 Nota' : 'Simpan Nota',
+      judulNota: B ? 'NOTA BELI' : (L ? 'NOTA JUAL' : 'NOTA JUAL'),
+      kepadaLabel: B ? 'Penjual' : 'Pembeli',
+      kepadaNama: B ? s.pihak : (L ? s.pembeli : s.pihak),
+      totalKgLabel: fKg(totalKg) + ' kg',
+      totalNotaLabel: fRp(totalNota),
+      terbilang,
+      catatanLangsung: 'Nota beli ke ' + s.penjual + ': ' + fRp(totalBeliL) + ' · untung ' + fRp(untung)
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Laporan owner — aplikasi rongsok logam</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8C6A1C}a:hover{color:#6E5215}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; display: flex; flex-direction: column; background: #F5F4F1; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: #1A1D21; overflow: hidden">
+  <header style="background: #0B0B0B; border-bottom: 3px solid #C9A13B; padding: 22px 16px 18px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; align-items: center; gap: 8px">
+      <a href="Main.dc.html" aria-label="Kembali ke beranda" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #FFFFFF; text-decoration: none"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"></path></svg></a>
+      <h1 style="margin: 0; font-size: 20px; font-weight: 800; color: #FFFFFF; flex: 1 1 auto">Laporan Owner</h1>
+      <button type="button" style="height: 40px; padding: 0 12px; border-radius: 99px; border: none; background: #262219; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">November ▾</button>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 4px">
+      <span style="font-size: 13px; color: #DCC98F">Selisih jual − beli</span>
+      <span style="font-size: 30px; font-weight: 800; color: #FFFFFF">Rp 45.350.000</span>
+      <span style="font-size: 12px; color: #DCC98F">Belum dikurangi biaya operasional</span>
+    </div>
+  </header>
+
+  <main style="flex: 1 1 auto; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+      <div style="background: #FFFFFF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #5E6670">Pembelian</span><span style="font-size: 17px; font-weight: 800">Rp 186.400.000</span><span style="font-size: 12px; color: #5E6670">14.820 kg masuk</span></div>
+      <div style="background: #FFFFFF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #5E6670">Penjualan</span><span style="font-size: 17px; font-weight: 800">Rp 231.750.000</span><span style="font-size: 12px; color: #5E6670">14.100 kg keluar</span></div>
+      <div style="background: #FFFFFF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #5E6670">Nilai stok sekarang</span><span style="font-size: 17px; font-weight: 800">Rp 121.970.000</span><span style="font-size: 12px; color: #5E6670">dihitung dari HPP rata-rata</span></div>
+      <a href="Audit.dc.html" style="background: #FFFFFF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 2px; text-decoration: none; color: #1A1D21"><span style="font-size: 12px; color: #5E6670">Selisih audit</span><span style="font-size: 17px; font-weight: 800; color: #A11B1B">−14,5 kg</span><span style="font-size: 12px; color: #A11B1B">−Rp 400.000</span></a>
+    </div>
+    <a href="Audit.dc.html" style="background: #E3F4E9; border-radius: 16px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-decoration: none; color: #1A1D21"><div style="display: flex; flex-direction: column"><span style="font-size: 12px; color: #1D6B3A">Untung transaksi langsung</span><span style="font-size: 12px; color: #1D6B3A">tanpa lewat stok gudang</span></div><span style="font-size: 18px; font-weight: 800; color: #1D6B3A">Rp 6.820.000</span></a>
+    <a href="BukuBesar.dc.html" style="background: #FFFFFF; border-radius: 16px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-decoration: none; color: #1A1D21; border: 1px solid #E3E0DA"><div style="display: flex; flex-direction: column"><span style="font-weight: 800; font-size: 14px">Buku besar &amp; neraca</span><span style="font-size: 12px; color: #5E6670">Buku stok per logam, kas, neraca sederhana</span></div><span aria-hidden="true" style="font-size: 20px; color: #8C6A1C; font-weight: 800">›</span></a>
+
+    <section aria-label="Stok per logam" style="background: #FFFFFF; border-radius: 16px; padding: 6px 14px">
+      <div style="display: grid; grid-template-columns: 1.3fr 1fr 1.2fr; gap: 8px; padding: 10px 0 8px; font-size: 12px; font-weight: 700; color: #5E6670"><span>Logam</span><span style="text-align: right">Stok</span><span style="text-align: right">Nilai</span></div>
+      <div style="display: grid; grid-template-columns: 1.3fr 1fr 1.2fr; gap: 8px; padding: 9px 0; border-top: 1px solid #ECEAE5; font-size: 14px; font-variant-numeric: tabular-nums"><span style="font-weight: 700">Tembaga</span><span style="text-align: right">245,5 kg</span><span style="text-align: right">29.460.000</span></div>
+      <div style="display: grid; grid-template-columns: 1.3fr 1fr 1.2fr; gap: 8px; padding: 9px 0; border-top: 1px solid #ECEAE5; font-size: 14px; font-variant-numeric: tabular-nums"><span style="font-weight: 700">Kuningan</span><span style="text-align: right">180,0 kg</span><span style="text-align: right">13.500.000</span></div>
+      <div style="display: grid; grid-template-columns: 1.3fr 1fr 1.2fr; gap: 8px; padding: 9px 0; border-top: 1px solid #ECEAE5; font-size: 14px; font-variant-numeric: tabular-nums"><span style="font-weight: 700">Aluminium</span><span style="text-align: right">1.250,0 kg</span><span style="text-align: right">31.250.000</span></div>
+      <div style="display: grid; grid-template-columns: 1.3fr 1fr 1.2fr; gap: 8px; padding: 9px 0; border-top: 1px solid #ECEAE5; font-size: 14px; font-variant-numeric: tabular-nums"><span style="font-weight: 700">Besi</span><span style="text-align: right">8.400,0 kg</span><span style="text-align: right">42.000.000</span></div>
+      <div style="display: grid; grid-template-columns: 1.3fr 1fr 1.2fr; gap: 8px; padding: 9px 0; border-top: 1px solid #ECEAE5; font-size: 14px; font-variant-numeric: tabular-nums"><span style="font-weight: 700">Stainless</span><span style="text-align: right">320,0 kg</span><span style="text-align: right">5.760.000</span></div>
+    </section>
+
+    <section aria-label="Riwayat foto stok" style="background: #FFFFFF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0; font-size: 15px; font-weight: 800">Riwayat foto stok</h2>
+      <div style="display: flex; align-items: center; gap: 10px"><span style="width: 52px; font-size: 12px; font-weight: 700; color: #3A4149">29 Nov</span><div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex: 1 1 auto"><div style="height: 44px; border-radius: 8px; background: #D9D5CE"></div><div style="height: 44px; border-radius: 8px; background: #CDD2D8"></div><div style="height: 44px; border-radius: 8px; background: #B9BEC4"></div></div></div>
+      <div style="display: flex; align-items: center; gap: 10px"><span style="width: 52px; font-size: 12px; font-weight: 700; color: #3A4149">28 Nov</span><div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex: 1 1 auto"><div style="height: 44px; border-radius: 8px; background: #D9D5CE"></div><div style="height: 44px; border-radius: 8px; background: #CDD2D8"></div><div style="height: 44px; border-radius: 8px; background: #EFEDE8"></div></div></div>
+      <p style="margin: 0; font-size: 12px; color: #5E6670">Kotak abu-abu = contoh foto. Ketuk tanggal untuk melihat foto ukuran penuh.</p>
+    </section>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+      <button type="button" style="height: 52px; border-radius: 14px; border: 2px solid #0B0B0B; background: #FFFFFF; color: #0B0B0B; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer">Simpan PDF</button>
+      <button type="button" style="height: 52px; border-radius: 14px; border: none; background: linear-gradient(180deg, #E8C766, #B8892B); color: #0B0B0B; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer">Kirim WhatsApp</button>
+    </div>
+  </main>
+
+  <nav aria-label="Navigasi bawah" style="flex: 0 0 auto; height: 68px; background: #FFFFFF; border-top: 1px solid #E3E0DA; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+    <a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; color: #5E6670; text-decoration: none"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Beranda</a>
+    <a href="Nota.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; color: #5E6670; text-decoration: none"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"></path><path d="M9 7h6M9 11h6M9 15h4"></path></svg>Nota</a>
+    <a href="Audit.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; color: #5E6670; text-decoration: none"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 21h10M4 7h16M4 7l-2.5 6a2.5 2.5 0 0 0 5 0zM20 7l-2.5 6a2.5 2.5 0 0 0 5 0z"></path></svg>Audit</a>
+    <a href="BukuBesar.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 600; color: #5E6670; text-decoration: none"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"></path></svg>Buku</a>
+    <a href="Laporan.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 700; color: #8C6A1C; text-decoration: none"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>Laporan</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

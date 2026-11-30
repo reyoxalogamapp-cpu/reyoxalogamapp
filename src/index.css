@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+/*
+ * Token desain — SPEC Bagian 8.2.
+ * Palet bawaan Tailwind dimatikan (`--color-*: initial`) supaya hanya warna
+ * di daftar ini yang bisa dipakai. Warna titik logam diambil dari kolom
+ * `barang.warna` lewat style inline.
+ */
+@theme {
+  --color-*: initial;
+  --color-hitam: #0b0b0b;
+  --color-hitam-2: #262219;
+  --color-emas-terang: #e8c766;
+  --color-emas: #b8892b;
+  --color-emas-garis: #c9a13b;
+  --color-emas-tua: #8c6a1c;
+  --color-emas-gelap: #6e5215;
+  --color-krem: #f7efd8;
+  --color-krem-garis: #e3cf95;
+  --color-latar: #f5f4f1;
+  --color-putih: #ffffff;
+  --color-garis: #e3e0da;
+  --color-garis-2: #d6d2ca;
+  --color-teks: #1a1d21;
+  --color-teks-2: #5e6670;
+  --color-teks-3: #3a4149;
+  --color-hijau: #1d6b3a;
+  --color-hijau-bg: #e3f4e9;
+  --color-merah: #a11b1b;
+  --color-merah-bg: #fde8e8;
+
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Tata letak SPEC 8.3: HP < 768 px, tablet 768–1199 px, desktop ≥ 1200 px */
+  --breakpoint-*: initial;
+  --breakpoint-tablet: 48rem;
+  --breakpoint-desktop: 75rem;
+
+  /* Sudut SPEC 8.2 */
+  --radius-kertas: 8px;
+  --radius-tombol: 12px;
+  --radius-kartu: 16px;
+
+  /* Bayangan tipis saja, tanpa glow */
+  --shadow-tipis: 0 1px 2px rgb(0 0 0 / 0.06);
+
+  /* Ukuran tetap dari mockup */
+  --spacing-nav-bawah: 68px;
+  --spacing-rail: 96px;
+  --spacing-sidebar: 232px;
+}
+
+/* Gradasi emas untuk tombol utama, kartu/chip/menu terpilih (teks di atasnya hitam) */
+@utility bg-emas-gradasi {
+  background-image: linear-gradient(180deg, var(--color-emas-terang), var(--color-emas));
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-latar);
+    color: var(--color-teks);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.4;
+    /* Semua angka sejajar (SPEC 8.2) */
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Fokus keyboard terlihat: ring emas 2 px (SPEC 8.2).
+     emas-tua dipakai di latar terang agar kontrasnya cukup (≥ 3:1). */
+  :focus-visible {
+    outline: 2px solid var(--color-emas-tua);
+    outline-offset: 2px;
+  }
+
+  /* Di area hitam (header, rail, sidebar) ring memakai emas terang */
+  .area-gelap :focus-visible {
+    outline-color: var(--color-emas-terang);
+  }
+}
