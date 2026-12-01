@@ -3,7 +3,7 @@ import { Badge } from '../../components/Badge'
 import { DataTerisi } from '../../components/DataTerisi'
 import { Ikon } from '../../components/Ikon'
 import { Isian } from '../../components/Isian'
-import { Kartu, TitikLogam } from '../../components/Kartu'
+import { TitikLogam } from '../../components/TitikLogam'
 import { usePesan } from '../../components/Pesan'
 import { Tombol } from '../../components/Tombol'
 import {
@@ -14,6 +14,7 @@ import {
   type Barang,
 } from '../../hooks/queries/barang'
 import { pesanGalatData } from '../../lib/galatData'
+import { HalamanPengaturan } from './HalamanPengaturan'
 
 /** Warna titik logam dari SPEC 8.2 (data `barang.warna`). */
 const WARNA_LOGAM = [
@@ -26,16 +27,15 @@ const WARNA_LOGAM = [
 const NAMA_KEMBAR = 'Nama logam ini sudah ada.'
 
 /** Jenis logam (owner): tambah, ubah nama & warna, urutan, nonaktifkan (SPEC 7). */
-export function JenisLogam() {
+export function PengaturanLogam() {
   const barang = useBarang()
   return (
-    <Kartu
-      id="jenis-logam"
+    <HalamanPengaturan
       judul="Jenis logam"
       keterangan="Urutan di sini dipakai di nota dan Beranda. Logam nonaktif tidak muncul di nota baru; stoknya tetap tercatat."
     >
       <DataTerisi query={barang}>{(semua) => <DaftarLogam barang={semua} />}</DataTerisi>
-    </Kartu>
+    </HalamanPengaturan>
   )
 }
 
@@ -198,7 +198,7 @@ function FormTambahLogam({ urutan }: { urutan: number }) {
       {
         onSuccess: () => {
           setNama('')
-          pesan.sukses(`${n} ditambahkan. Atur harga hari ini dan stok awalnya.`)
+          pesan.sukses(`${n} ditambahkan.`)
         },
         onError: (g) => pesan.galat(pesanGalatData(g, NAMA_KEMBAR)),
       },

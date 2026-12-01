@@ -3,13 +3,13 @@ import { Badge } from '../../components/Badge'
 import { DataTerisi } from '../../components/DataTerisi'
 import { Ikon } from '../../components/Ikon'
 import { Isian, Pilihan } from '../../components/Isian'
-import { Kartu } from '../../components/Kartu'
 import { Pesan, usePesan } from '../../components/Pesan'
 import { Tombol } from '../../components/Tombol'
 import { usePengguna, useTambahPengguna, useUbahPengguna, type Pengguna } from '../../hooks/queries/pengguna'
 import { useAkun } from '../../hooks/usePeran'
 import type { Peran } from '../../lib/menu'
 import { pesanGalatData } from '../../lib/galatData'
+import { HalamanPengaturan } from './HalamanPengaturan'
 
 const PILIHAN_PERAN = [
   { nilai: 'admin', teks: 'Admin' },
@@ -18,16 +18,15 @@ const PILIHAN_PERAN = [
 const EMAIL_VALID = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Pengguna (owner): email yang boleh masuk, nama, peran, aktif (SPEC 7). */
-export function DaftarPengguna() {
+export function PengaturanPengguna() {
   const pengguna = usePengguna()
   return (
-    <Kartu
-      id="pengguna"
+    <HalamanPengaturan
       judul="Pengguna"
-      keterangan="Hanya email di daftar ini yang bisa masuk. Owner melihat semua menu; admin hanya Beranda, Nota, Daftar, Audit, serta harga hari ini dan customer."
+      keterangan="Hanya email di daftar ini yang bisa masuk. Owner melihat semua menu; admin hanya Beranda, Nota, Daftar, Audit, dan Customer."
     >
       <DataTerisi query={pengguna}>{(semua) => <IsiPengguna semua={semua} />}</DataTerisi>
-    </Kartu>
+    </HalamanPengaturan>
   )
 }
 

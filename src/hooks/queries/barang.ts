@@ -19,21 +19,6 @@ export function useBarang() {
   })
 }
 
-/** Harga hari ini (owner & admin). Hanya kolom harga — stok/nilai/HPP tidak bisa diubah langsung. */
-export function useSimpanHarga() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (daftar: { id: number; harga_beli: number; harga_jual: number }[]) => {
-      await Promise.all(
-        daftar.map(async ({ id, harga_beli, harga_jual }) =>
-          pastikanTersimpan(await supabase.from('barang').update({ harga_beli, harga_jual }).eq('id', id).select('id')),
-        ),
-      )
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: KUNCI }),
-  })
-}
-
 /** Tambah jenis logam (owner). */
 export function useTambahBarang() {
   const qc = useQueryClient()

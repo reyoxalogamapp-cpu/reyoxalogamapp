@@ -3,27 +3,26 @@ import { Badge } from '../../components/Badge'
 import { DataTerisi } from '../../components/DataTerisi'
 import { Ikon } from '../../components/Ikon'
 import { Isian, IsianPanjang } from '../../components/Isian'
-import { Kartu } from '../../components/Kartu'
 import { usePesan } from '../../components/Pesan'
 import { Tombol } from '../../components/Tombol'
 import { useCustomer, useTambahCustomer, useUbahCustomer, type Customer } from '../../hooks/queries/customer'
 import { pesanGalatData } from '../../lib/galatData'
+import { HalamanPengaturan } from './HalamanPengaturan'
 
 const TAMPIL_AWAL = 30
 const NAMA_KEMBAR = 'Nama customer ini sudah ada.'
 const kosongJadiNull = (s: string) => (s.trim() === '' ? null : s.trim())
 
 /** Customer (owner & admin): tambah, ubah data, nonaktifkan. Tidak pernah dihapus (SPEC 5.3). */
-export function DaftarCustomer() {
+export function PengaturanCustomer() {
   const customer = useCustomer()
   return (
-    <Kartu
-      id="customer"
+    <HalamanPengaturan
       judul="Customer"
       keterangan="Penjual dan pembeli dalam satu daftar. Customer tidak dihapus; nonaktifkan bila tidak dipakai lagi."
     >
       <DataTerisi query={customer}>{(semua) => <IsiCustomer semua={semua} />}</DataTerisi>
-    </Kartu>
+    </HalamanPengaturan>
   )
 }
 

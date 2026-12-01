@@ -2,26 +2,25 @@ import { useState, type FormEvent } from 'react'
 import { AngkaInput } from '../../components/AngkaInput'
 import { DataTerisi } from '../../components/DataTerisi'
 import { Isian } from '../../components/Isian'
-import { Kartu } from '../../components/Kartu'
 import { Pesan, usePesan } from '../../components/Pesan'
 import { Tombol } from '../../components/Tombol'
 import { useAdaTransaksi, useBarang, useSimpanSaldoAwal } from '../../hooks/queries/barang'
 import { usePengaturan, useUbahPengaturan, type Pengaturan } from '../../hooks/queries/pengaturan'
 import { pesanGalatData } from '../../lib/galatData'
+import { HalamanPengaturan } from './HalamanPengaturan'
 
-/** Kas awal & tanggal mulai (owner). Kas = uang tunai + rekening digabung (SPEC 4). */
-export function KasAwal() {
+/** /pengaturan/kas — kas awal & tanggal mulai (owner). Kas = uang tunai + rekening digabung (SPEC 4). */
+export function PengaturanKas() {
   const pengaturan = usePengaturan()
   return (
-    <Kartu
-      id="kas-awal"
+    <HalamanPengaturan
       judul="Kas awal & tanggal mulai"
       keterangan="Uang tunai ditambah saldo rekening pada hari pertama memakai aplikasi."
     >
       <DataTerisi query={pengaturan}>
         {(p) => (p ? <FormKas p={p} /> : <Pesan varian="galat">Data usaha belum ada. Jalankan seed database.</Pesan>)}
       </DataTerisi>
-    </Kartu>
+    </HalamanPengaturan>
   )
 }
 
@@ -88,7 +87,7 @@ function FormKas({ p }: { p: Pengaturan }) {
       </div>
       {pesan.tampil}
       <Tombol type="submit" disabled={!berubah || sibuk}>
-        {sibuk ? 'Menyimpan…' : 'Simpan kas awal'}
+        {sibuk ? 'Menyimpan…' : 'Simpan'}
       </Tombol>
     </form>
   )

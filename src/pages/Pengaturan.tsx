@@ -1,66 +1,145 @@
+import { useState } from 'react'
+import { Badge } from '../components/Badge'
 import { IsiHalaman } from '../components/IsiHalaman'
+import { Logo } from '../components/Logo'
+import { BarisMenu, GrupMenu } from '../components/MenuPengaturan'
 import { PageHeader } from '../components/PageHeader'
-import { usePeran } from '../hooks/usePeran'
-import { AkunSaya } from './pengaturan/AkunSaya'
-import { DaftarCustomer } from './pengaturan/DaftarCustomer'
-import { DaftarPengguna } from './pengaturan/DaftarPengguna'
-import { DataUsaha } from './pengaturan/DataUsaha'
-import { HargaHariIni } from './pengaturan/HargaHariIni'
-import { JenisLogam } from './pengaturan/JenisLogam'
-import { KasAwal } from './pengaturan/KasAwal'
-import { StokAwal } from './pengaturan/StokAwal'
-
-const LOMPAT_OWNER = [
-  { id: 'harga', teks: 'Harga' },
-  { id: 'stok-awal', teks: 'Stok awal' },
-  { id: 'jenis-logam', teks: 'Jenis logam' },
-  { id: 'usaha', teks: 'Data usaha' },
-  { id: 'kas-awal', teks: 'Kas awal' },
-  { id: 'customer', teks: 'Customer' },
-  { id: 'pengguna', teks: 'Pengguna' },
-]
+import { useAdaTransaksi, useBarang } from '../hooks/queries/barang'
+import { useCustomer } from '../hooks/queries/customer'
+import { usePengaturan } from '../hooks/queries/pengaturan'
+import { usePengguna } from '../hooks/queries/pengguna'
+import { useAkun } from '../hooks/usePeran'
+import { keluar } from '../lib/auth'
+import { rupiah } from '../lib/format'
+import { tanpaContoh } from '../lib/teks'
 
 /**
- * Pengaturan (SPEC 7). Owner: semua bagian. Admin: hanya Harga hari ini dan Customer.
- * HP satu kolom; tablet & desktop dua kolom kartu (SPEC 8.3).
+ * Pengaturan: daftar menu berkelompok; tiap baris membuka sub-halaman.
+ * Owner: semua menu. Admin: Customer saja.
  */
 export default function Pengaturan() {
-  const owner = usePeran() === 'owner'
+  const owner = useAkun().peran === 'owner'
   return (
     <>
       <PageHeader judul="Pengaturan" kembali="/" />
       <IsiHalaman>
-        <AkunSaya />
-        {owner && (
-          <nav aria-label="Lompat ke bagian" className="-mx-4 overflow-x-auto px-4 tablet:mx-0 tablet:px-0">
-            <ul className="m-0 flex w-max list-none gap-2 p-0 tablet:w-auto tablet:flex-wrap">
-              {LOMPAT_OWNER.map((l) => (
-                <li key={l.id}>
-                  <a
-                    href={`#${l.id}`}
-                    className="flex min-h-11 items-center rounded-full border border-garis-2 bg-putih px-4 text-[14px] font-semibold whitespace-nowrap text-teks no-underline hover:bg-latar"
-                  >
-                    {l.teks}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
-        <div className="grid items-start gap-3 tablet:grid-cols-2 desktop:gap-[18px]">
-          <div className="flex min-w-0 flex-col gap-3 desktop:gap-[18px]">
-            <HargaHariIni />
-            {owner && <StokAwal />}
-            {owner && <JenisLogam />}
-          </div>
-          <div className="flex min-w-0 flex-col gap-3 desktop:gap-[18px]">
-            {owner && <DataUsaha />}
-            {owner && <KasAwal />}
-            <DaftarCustomer />
-            {owner && <DaftarPengguna />}
-          </div>
+        <div className="flex w-full max-w-2xl flex-col gap-5">
+          <KartuAkun />
+          {owner && (
+            <GrupMenu id="grup-usaha" judul="Usaha">
+              <BarisUsaha />
+              <BarisLogo />
+              <BarisKas />
+            </GrupMenu>
+          )}
+          {owner && (
+            <GrupMenu id="grup-logam" judul="Logam & stok">
+              <BarisLogam />
+              <BarisStokAwal />
+            </GrupMenu>
+          )}
+          <GrupMenu id="grup-orang" judul="Orang">
+            <BarisCustomer />
+            {owner && <BarisPengguna />}
+          </GrupMenu>
+          <GrupMenu id="grup-keluar">
+            <BarisKeluar />
+          </GrupMenu>
         </div>
       </IsiHalaman>
     </>
+  )
+}
+
+function KartuAkun() {
+  const akun = useAkun()
+  return (
+    <section aria-label="Akun yang sedang masuk" className="flex items-center gap-3 rounded-kartu border border-garis bg-putih p-4 shadow-tipis">
+      <span
+        aria-hidden="true"
+        className="flex size-12 shrink-0 items-center justify-center rounded-full bg-hitam text-[19px] font-extrabold text-emas-terang"
+      >
+        {akun.nama.trim().charAt(0).toUpperCase() || '?'}
+      </span>
+      <div className="flex min-w-0 flex-col">
+        <p className="m-0 flex flex-wrap items-center gap-2 text-[16px] font-extrabold text-teks">
+          {akun.nama} <Badge varian="emas">{akun.peran === 'owner' ? 'Owner' : 'Admin'}</Badge>
+        </p>
+        <p className="m-0 text-[14px] wrap-anywhere text-teks-2">{akun.email}</p>
+      </div>
+    </section>
+  )
+}
+
+const BelumDiisi = () => <Badge varian="emas">Belum diisi</Badge>
+
+function BarisUsaha() {
+  const p = usePengaturan().data
+  const lengkap = !!p && tanpaContoh(p.alamat).trim() !== '' && tanpaContoh(p.no_wa).trim() !== ''
+  return <BarisMenu ikon="toko" label="Data usaha" to="/pengaturan/usaha" nilai={p ? lengkap ? p.nama_usaha : <BelumDiisi /> : null} />
+}
+
+function BarisLogo() {
+  const url = usePengaturan().data?.logo_url
+  return (
+    <BarisMenu
+      ikon="gambar"
+      label="Logo"
+      to="/pengaturan/logo"
+      nilai={url ? <Logo key={url} ukuran={30} src={url} className="rounded-full bg-hitam" /> : 'Bawaan'}
+    />
+  )
+}
+
+function BarisKas() {
+  const p = usePengaturan().data
+  return <BarisMenu ikon="dompet" label="Kas awal & tanggal mulai" to="/pengaturan/kas" nilai={p ? rupiah(p.kas_awal) : null} />
+}
+
+function BarisLogam() {
+  const barang = useBarang().data
+  return (
+    <BarisMenu
+      ikon="logam"
+      label="Jenis logam"
+      to="/pengaturan/logam"
+      nilai={barang ? `${barang.filter((b) => b.aktif).length} aktif` : null}
+    />
+  )
+}
+
+function BarisStokAwal() {
+  const terkunci = useAdaTransaksi().data
+  const barang = useBarang().data
+  let nilai = null
+  if (terkunci) nilai = 'Terkunci'
+  else if (terkunci === false && barang) nilai = barang.some((b) => b.stok_kg > 0) ? 'Sudah diisi' : <BelumDiisi />
+  return <BarisMenu ikon="kotak" label="Stok awal" to="/pengaturan/stok-awal" nilai={nilai} />
+}
+
+function BarisCustomer() {
+  const customer = useCustomer().data
+  return <BarisMenu ikon="orang" label="Customer" to="/pengaturan/customer" nilai={customer ? `${customer.length}` : null} />
+}
+
+function BarisPengguna() {
+  const pengguna = usePengguna().data
+  return <BarisMenu ikon="pengguna" label="Pengguna" to="/pengaturan/pengguna" nilai={pengguna ? `${pengguna.length}` : null} />
+}
+
+/** Keluar hanya dari perangkat ini. */
+function BarisKeluar() {
+  const [sedang, setSedang] = useState(false)
+  return (
+    <BarisMenu
+      ikon="keluar"
+      label={sedang ? 'Keluar…' : 'Keluar'}
+      bahaya
+      disabled={sedang}
+      onClick={async () => {
+        setSedang(true)
+        await keluar()
+      }}
+    />
   )
 }

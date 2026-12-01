@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { AngkaInput } from '../../components/AngkaInput'
 import { DataTerisi } from '../../components/DataTerisi'
-import { Kartu, TitikLogam } from '../../components/Kartu'
+import { TitikLogam } from '../../components/TitikLogam'
 import { Pesan, usePesan } from '../../components/Pesan'
 import { Tombol } from '../../components/Tombol'
 import { useAdaTransaksi, useBarang, useSimpanSaldoAwal, type Barang } from '../../hooks/queries/barang'
@@ -10,18 +10,18 @@ import { angkaDuaDesimal, kg, rupiah } from '../../lib/format'
 import { pesanGalatData } from '../../lib/galatData'
 import { kaliKgHarga } from '../../lib/hitung'
 import { tanggalPanjangDari } from '../../lib/tanggal'
+import { HalamanPengaturan } from './HalamanPengaturan'
 
 /**
  * Stok awal tiap logam (owner, SPEC 7 & 11.1 langkah 5).
  * Lewat RPC set_saldo_awal; hanya bisa sebelum ada nota/audit.
  */
-export function StokAwal() {
+export function PengaturanStokAwal() {
   const barang = useBarang()
   const adaTransaksi = useAdaTransaksi()
   const tanggalMulai = usePengaturan().data?.tanggal_mulai
   return (
-    <Kartu
-      id="stok-awal"
+    <HalamanPengaturan
       judul="Stok awal"
       keterangan={
         <>
@@ -39,7 +39,7 @@ export function StokAwal() {
           </DataTerisi>
         )}
       </DataTerisi>
-    </Kartu>
+    </HalamanPengaturan>
   )
 }
 
@@ -130,7 +130,7 @@ function FormStokAwal({ barang }: { barang: Barang[] }) {
       </div>
       {pesan.tampil}
       <Tombol type="submit" disabled={berubah.length === 0 || simpan.isPending}>
-        {simpan.isPending ? 'Menyimpan…' : 'Simpan stok awal'}
+        {simpan.isPending ? 'Menyimpan…' : 'Simpan'}
       </Tombol>
     </form>
   )

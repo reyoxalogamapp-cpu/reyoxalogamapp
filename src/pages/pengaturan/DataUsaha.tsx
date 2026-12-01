@@ -1,7 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { DataTerisi } from '../../components/DataTerisi'
 import { Isian, IsianPanjang } from '../../components/Isian'
-import { Kartu } from '../../components/Kartu'
 import { Logo } from '../../components/Logo'
 import { Pesan, usePesan } from '../../components/Pesan'
 import { Tombol } from '../../components/Tombol'
@@ -14,29 +13,32 @@ import {
 } from '../../hooks/queries/pengaturan'
 import { pesanGalatData } from '../../lib/galatData'
 import { GalatLogo } from '../../lib/logo'
+import { tanpaContoh } from '../../lib/teks'
+import { HalamanPengaturan } from './HalamanPengaturan'
 
-/** Data usaha untuk kop nota: nama, alamat, WA, logo, catatan kaki (owner). */
-export function DataUsaha() {
+const TANPA_DATA = <Pesan varian="galat">Data usaha belum ada. Jalankan seed database.</Pesan>
+
+/** /pengaturan/usaha — nama, alamat, WA, catatan kaki nota (owner). */
+export function PengaturanUsaha() {
   const pengaturan = usePengaturan()
   return (
-    <Kartu id="usaha" judul="Data usaha" keterangan="Tampil di kop dan catatan kaki nota PDF.">
-      <DataTerisi query={pengaturan}>
-        {(p) =>
-          p ? (
-            <>
-              <LogoUsahaForm p={p} />
-              <FormUsaha p={p} />
-            </>
-          ) : (
-            <Pesan varian="galat">Data usaha belum ada. Jalankan seed database.</Pesan>
-          )
-        }
-      </DataTerisi>
-    </Kartu>
+    <HalamanPengaturan judul="Data usaha" keterangan="Tampil di kop dan catatan kaki nota PDF.">
+      <DataTerisi query={pengaturan}>{(p) => (p ? <FormUsaha p={p} /> : TANPA_DATA)}</DataTerisi>
+    </HalamanPengaturan>
   )
 }
 
-function LogoUsahaForm({ p }: { p: Pengaturan }) {
+/** /pengaturan/logo — logo usaha di menu dan nota (owner). */
+export function PengaturanLogo() {
+  const pengaturan = usePengaturan()
+  return (
+    <HalamanPengaturan judul="Logo" keterangan="Tampil di menu aplikasi dan di kop nota. PNG, JPG, atau WebP; diperkecil otomatis.">
+      <DataTerisi query={pengaturan}>{(p) => (p ? <FormLogo p={p} /> : TANPA_DATA)}</DataTerisi>
+    </HalamanPengaturan>
+  )
+}
+
+function FormLogo({ p }: { p: Pengaturan }) {
   const ganti = useGantiLogo()
   const bawaan = usePakaiLogoBawaan()
   const pesan = usePesan()
@@ -44,18 +46,14 @@ function LogoUsahaForm({ p }: { p: Pengaturan }) {
   const sibuk = ganti.isPending || bawaan.isPending
 
   return (
-    <div className="flex flex-col gap-3 rounded-tombol border border-garis bg-latar p-3">
-      <div className="flex items-center gap-3">
-        <div className="flex size-[84px] shrink-0 items-center justify-center rounded-full bg-hitam">
-          <Logo key={p.logo_url ?? 'bawaan'} ukuran={72} src={p.logo_url} />
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-4">
+        <div className="flex size-[96px] shrink-0 items-center justify-center rounded-full bg-hitam">
+          <Logo key={p.logo_url ?? 'bawaan'} ukuran={84} src={p.logo_url} />
         </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <p className="m-0 text-[15px] font-bold text-teks">Logo</p>
-          <p className="m-0 text-[13px] text-teks-2">
-            {p.logo_url ? 'Logo yang Anda unggah.' : 'Masih logo bawaan Reyoxa Logam.'} PNG, JPG, atau WebP; diperkecil
-            otomatis.
-          </p>
-        </div>
+        <p className="m-0 text-[14px] text-teks-2">
+          {p.logo_url ? 'Logo yang Anda unggah.' : 'Masih memakai logo bawaan Reyoxa Logam.'}
+        </p>
       </div>
       <input
         ref={masukan}
@@ -80,42 +78,42 @@ function LogoUsahaForm({ p }: { p: Pengaturan }) {
           )
         }}
       />
-      <div className="flex flex-wrap items-center gap-2">
-        <Tombol varian="kedua" className="w-auto" disabled={sibuk} onClick={() => masukan.current?.click()}>
-          {ganti.isPending ? 'Mengunggah…' : 'Ganti logo'}
-        </Tombol>
-        {p.logo_url && (
-          <Tombol
-            varian="teks"
-            disabled={sibuk}
-            onClick={() => {
-              pesan.atur(null)
-              bawaan.mutate(p.logo_url, {
-                onSuccess: () => pesan.sukses('Kembali memakai logo bawaan.'),
-                onError: (g) => pesan.galat(pesanGalatData(g)),
-              })
-            }}
-          >
-            Pakai logo bawaan
-          </Tombol>
-        )}
-      </div>
       {pesan.tampil}
+      <Tombol disabled={sibuk} onClick={() => masukan.current?.click()}>
+        {ganti.isPending ? 'Mengunggah…' : 'Pilih gambar logo'}
+      </Tombol>
+      {p.logo_url && (
+        <Tombol
+          varian="kedua"
+          disabled={sibuk}
+          onClick={() => {
+            pesan.atur(null)
+            bawaan.mutate(p.logo_url, {
+              onSuccess: () => pesan.sukses('Kembali memakai logo bawaan.'),
+              onError: (g) => pesan.galat(pesanGalatData(g)),
+            })
+          }}
+        >
+          Pakai logo bawaan
+        </Tombol>
+      )}
     </div>
   )
 }
 
 function FormUsaha({ p }: { p: Pengaturan }) {
-  const [isi, setIsi] = useState({
+  // Teks contoh dari seed ("[Alamat lengkap usaha]") ditampilkan sebagai isian kosong.
+  const asal = {
     nama_usaha: p.nama_usaha,
-    alamat: p.alamat,
-    no_wa: p.no_wa,
+    alamat: tanpaContoh(p.alamat),
+    no_wa: tanpaContoh(p.no_wa),
     catatan_nota: p.catatan_nota,
-  })
+  }
+  const [isi, setIsi] = useState(asal)
   const ubah = useUbahPengaturan()
   const pesan = usePesan()
 
-  const berubah = (Object.keys(isi) as (keyof typeof isi)[]).some((k) => isi[k] !== p[k])
+  const berubah = (Object.keys(isi) as (keyof typeof isi)[]).some((k) => isi[k] !== asal[k])
   const atur = (k: keyof typeof isi) => (e: { target: { value: string } }) => {
     pesan.atur(null)
     setIsi((s) => ({ ...s, [k]: e.target.value }))
@@ -145,7 +143,15 @@ function FormUsaha({ p }: { p: Pengaturan }) {
   return (
     <form onSubmit={kirim} className="flex flex-col gap-3">
       <Isian id="nama-usaha" label="Nama usaha" required maxLength={80} value={isi.nama_usaha} onChange={atur('nama_usaha')} />
-      <IsianPanjang id="alamat-usaha" label="Alamat" rows={2} maxLength={200} value={isi.alamat} onChange={atur('alamat')} />
+      <IsianPanjang
+        id="alamat-usaha"
+        label="Alamat"
+        rows={2}
+        maxLength={200}
+        placeholder="Contoh: Jl. Raya Bekasi No. 12, Bekasi"
+        value={isi.alamat}
+        onChange={atur('alamat')}
+      />
       <Isian
         id="wa-usaha"
         label="Nomor WhatsApp"
@@ -167,7 +173,7 @@ function FormUsaha({ p }: { p: Pengaturan }) {
       />
       {pesan.tampil}
       <Tombol type="submit" disabled={!berubah || ubah.isPending}>
-        {ubah.isPending ? 'Menyimpan…' : 'Simpan data usaha'}
+        {ubah.isPending ? 'Menyimpan…' : 'Simpan'}
       </Tombol>
     </form>
   )
