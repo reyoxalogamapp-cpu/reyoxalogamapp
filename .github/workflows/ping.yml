@@ -1,1 +1,18 @@
-
+# Menjaga proyek Supabase gratis tetap aktif (SPEC 11.4): proyek berhenti sementara
+# bila 7 hari tidak dipakai. Workflow ini memanggil fungsi public.ping() dua kali seminggu.
+#
+# Perlu dua secret di GitHub (Settings → Secrets and variables → Actions):
+#   SUPABASE_URL       = https://<project-ref>.supabase.co
+#   SUPABASE_ANON_KEY  = publishable key (sb_publishable_…), BUKAN secret key
+name: ping-supabase
+on:
+  schedule: [{ cron: "0 2 * * 1,4" }]   # Senin & Kamis 09.00 WIB
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sf -X POST "${{ secrets.SUPABASE_URL }}/rest/v1/rpc/ping" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            -H "Content-Type: application/json" -d '{}'
