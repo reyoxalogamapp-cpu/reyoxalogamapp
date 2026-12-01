@@ -1,5 +1,7 @@
 import { createBrowserRouter } from 'react-router'
 import { AppShell } from './components/AppShell'
+import { KhususOwner } from './components/KhususOwner'
+import { WajibMasuk } from './components/WajibMasuk'
 import AturPassword from './pages/AturPassword'
 import Audit from './pages/Audit'
 import Beranda from './pages/Beranda'
@@ -15,27 +17,38 @@ import TidakDitemukan from './pages/TidakDitemukan'
 
 /**
  * Rute sesuai SPEC Bagian 7.
- * Fase 2: rute di dalam AppShell dijaga login; /buku dan /laporan khusus owner.
+ * - /masuk dan /atur-password publik.
+ * - Selain itu wajib login dengan email terdaftar (<WajibMasuk>).
+ * - /buku dan /laporan khusus owner (<KhususOwner>); admin dialihkan ke Beranda.
+ *   /pengaturan terbuka untuk admin (Fase 3 membatasi isinya ke harga hari ini & customer).
  */
 export const router = createBrowserRouter([
-  // Publik (tanpa menu)
   { path: '/masuk', Component: Masuk, ErrorBoundary: HalamanGalat },
   { path: '/atur-password', Component: AturPassword, ErrorBoundary: HalamanGalat },
 
-  // Aplikasi (dengan header / nav bawah / rail / sidebar)
   {
-    Component: AppShell,
+    Component: WajibMasuk,
     ErrorBoundary: HalamanGalat,
     children: [
-      { index: true, Component: Beranda },
-      { path: 'nota', Component: DaftarNota },
-      { path: 'nota/baru', Component: NotaBaru },
-      { path: 'nota/:id', Component: NotaDetail },
-      { path: 'audit', Component: Audit },
-      { path: 'buku', Component: BukuBesar },
-      { path: 'laporan', Component: Laporan },
-      { path: 'pengaturan', Component: Pengaturan },
-      { path: '*', Component: TidakDitemukan },
+      {
+        Component: AppShell,
+        children: [
+          { index: true, Component: Beranda },
+          { path: 'nota', Component: DaftarNota },
+          { path: 'nota/baru', Component: NotaBaru },
+          { path: 'nota/:id', Component: NotaDetail },
+          { path: 'audit', Component: Audit },
+          {
+            Component: KhususOwner,
+            children: [
+              { path: 'buku', Component: BukuBesar },
+              { path: 'laporan', Component: Laporan },
+            ],
+          },
+          { path: 'pengaturan', Component: Pengaturan },
+          { path: '*', Component: TidakDitemukan },
+        ],
+      },
     ],
   },
 ])

@@ -1,14 +1,19 @@
 import { createContext, useContext } from 'react'
 import type { Peran } from '../lib/menu'
+import type { Akun } from './queries/akun'
 
 /**
- * Peran pengguna yang sedang masuk.
- *
- * SEMENTARA (Fase 0): bernilai 'owner' supaya seluruh menu terlihat saat meninjau shell.
- * Fase 2 mengisinya dari tabel `pengguna` setelah login, dan rute khusus owner dijaga.
+ * Akun yang sedang masuk. Diisi oleh <WajibMasuk> setelah email ditemukan
+ * aktif di tabel `pengguna`, jadi selalu ada di halaman dalam aplikasi.
  */
-export const PeranContext = createContext<Peran>('owner')
+export const AkunContext = createContext<Akun | null>(null)
+
+export function useAkun(): Akun {
+  const akun = useContext(AkunContext)
+  if (!akun) throw new Error('useAkun() hanya bisa dipakai di dalam <WajibMasuk>.')
+  return akun
+}
 
 export function usePeran(): Peran {
-  return useContext(PeranContext)
+  return useAkun().peran
 }
