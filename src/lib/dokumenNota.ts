@@ -1,0 +1,114 @@
+/**
+ * Isi satu dokumen nota (SPEC 9) dari data nota tersimpan. Dipakai bersama oleh
+ * pratinjau KertasA4, cetak A4, dan PDF supaya ketiganya selalu sama.
+ *
+ * Transaksi langsung menghasilkan dua dokumen dengan nomor yang sama:
+ * NOTA JUAL untuk pembeli (harga jual) dan NOTA BELI untuk penjual (harga beli).
+ * Untung tidak pernah ada di dokumen mana pun.
+ */
+import type { JenisNota } from './hitung'
+
+interface Pihak {
+  nama: string
+  no_hp: string | null
+  alamat: string | null
+}
+
+export interface NotaTersimpan {
+  nomor: string
+  jenis: string
+  tanggal: string
+  pembayaran: string
+  status: string
+  total_berat: number
+  total: number
+  total_beli: number
+  penjual: Pihak | null
+  pembeli: Pihak | null
+  nota_item: {
+    urut: number
+    kotor_kg: number
+    potongan_kg: number
+    bersih_kg: number | null
+    harga: number
+    harga_beli: number | null
+    jumlah: number
+    jumlah_beli: number
+    barang: { nama: string } | null
+  }[]
+}
+
+/** Untuk transaksi langsung: dokumen untuk pembeli (`jual`) atau untuk penjual (`beli`). */
+export type SisiNota = 'jual' | 'beli'
+
+export interface BarisDokumen {
+  nama: string
+  kotor: number
+  potongan: number
+  bersih: number
+  harga: number
+  jumlah: number
+}
+
+export interface DokumenNota {
+  judul: 'NOTA BELI' | 'NOTA JUAL'
+  nomor: string
+  waktu: string
+  pihak: { label: 'Penjual' | 'Pembeli'; nama: string | null; detail: string | null }
+  pembayaran: 'tunai' | 'transfer'
+  dicatatOleh: string
+  baris: BarisDokumen[]
+  totalBerat: number
+  total: number
+  batal: boolean
+  /** "NB-0012_Pak-Slamet.pdf" (SPEC 9) */
+  namaFile: string
+  /** Teks pesan saat dibagikan: "Nota NB-0012 dari Reyoxa Logam" */
+  teksBagikan: string
+  /** No HP pihak penerima (untuk WhatsApp), bila ada */
+  noHp: string | null
+}
+
+/** "Pak Slamet" → "Pak-Slamet"; "CV. Logam (Jaya)" → "CV-Logam-Jaya" */
+export function namaUntukFile(nama: string): string {
+  return nama.normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'customer'
+}
+
+export function dokumenNota(n: NotaTersimpan, dicatatOleh: string, sisi: SisiNota = 'jual'): DokumenNota {
+  const jenis = n.jenis as JenisNota
+  const untukPenjual = jenis === 'beli' || (jenis === 'langsung' && sisi === 'beli')
+  const pakaiHargaBeli = jenis === 'langsung' && sisi === 'beli'
+  const pihak = untukPenjual ? n.penjual : n.pembeli
+  const nama = pihak?.nama ?? null
+
+  const baris = [...n.nota_item]
+    .sort((a, b) => a.urut - b.urut)
+    .map((i) => ({
+      nama: i.barang?.nama ?? 'Logam',
+      kotor: i.kotor_kg,
+      potongan: i.potongan_kg,
+      bersih: i.bersih_kg ?? 0,
+      harga: pakaiHargaBeli ? (i.harga_beli ?? 0) : i.harga,
+      jumlah: pakaiHargaBeli ? i.jumlah_beli : i.jumlah,
+    }))
+
+  return {
+    judul: untukPenjual ? 'NOTA BELI' : 'NOTA JUAL',
+    nomor: n.nomor,
+    waktu: n.tanggal,
+    pihak: {
+      label: untukPenjual ? 'Penjual' : 'Pembeli',
+      nama,
+      detail: [pihak?.alamat, pihak?.no_hp].filter(Boolean).join(' · ') || null,
+    },
+    pembayaran: n.pembayaran === 'transfer' ? 'transfer' : 'tunai',
+    dicatatOleh,
+    baris,
+    totalBerat: n.total_berat,
+    total: pakaiHargaBeli ? n.total_beli : n.total,
+    batal: n.status === 'batal',
+    namaFile: `${n.nomor}_${namaUntukFile(nama ?? 'customer')}.pdf`,
+    teksBagikan: `Nota ${n.nomor} dari Reyoxa Logam`,
+    noHp: pihak?.no_hp ?? null,
+  }
+}

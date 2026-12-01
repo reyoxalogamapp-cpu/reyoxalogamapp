@@ -86,3 +86,34 @@
     outline-color: var(--color-emas-terang);
   }
 }
+
+/* Cetak A4 (SPEC 9): hanya kertas nota (#kertas-cetak, di luar #root) yang tercetak. */
+#kertas-cetak {
+  display: none;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+  html,
+  body {
+    background: #ffffff;
+  }
+  #root {
+    display: none !important;
+  }
+  #kertas-cetak {
+    display: block;
+    width: 210mm;
+  }
+  #kertas-cetak article {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    min-height: 296mm !important;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

@@ -56,6 +56,22 @@ export function tanggalJamNota(waktu: string | Date): string {
   return `${b.day} ${b.month} ${b.year} · ${b.hour}.${b.minute}`
 }
 
+const tglPendek = new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: ZONA_WAKTU,
+})
+
+/** Waktu ringkas untuk daftar: "1 Des 2026 · 14.52" (jam Jakarta). */
+export function tanggalJamPendek(waktu: string | Date): string {
+  const b = Object.fromEntries(tglPendek.formatToParts(new Date(waktu)).map((p) => [p.type, p.value]))
+  return `${b.day} ${b.month} ${b.year} · ${b.hour}.${b.minute}`
+}
+
 /** Tanggal hari ini di Jakarta, format "YYYY-MM-DD" (untuk <input type="date">). */
 export function hariIniJakarta(d: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: ZONA_WAKTU }).format(d)

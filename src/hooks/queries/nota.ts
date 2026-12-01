@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { JenisNota } from '../../lib/hitung'
 import { supabase } from '../../lib/supabase'
 import type { Json } from '../../types/database'
@@ -50,6 +50,85 @@ export function useNota(id: number) {
         .maybeSingle()
       if (error) throw error
       return data
+    },
+  })
+}
+
+/** Batalkan nota (owner) lewat RPC `batal_nota`: stok dikembalikan, nota tidak dihapus. */
+export function useBatalNota() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, alasan }: { id: number; alasan: string }) => {
+      const { error } = await supabase.rpc('batal_nota', { p_id: id, p_alasan: alasan })
+      if (error) throw error
+    },
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['nota'] }),
+        qc.invalidateQueries({ queryKey: ['barang'] }),
+      ]),
+  })
+}
+
+export const PER_HALAMAN = 30
+
+export interface FilterNota {
+  jenis: JenisNota | null
+  /** "YYYY-MM-DD" (tanggal Jakarta), termasuk */
+  dari: string | null
+  /** "YYYY-MM-DD" (tanggal Jakarta), termasuk */
+  sampai: string | null
+  cari: string
+}
+
+/** Awal hari di Jakarta sebagai timestamptz: "2026-11-30" → "2026-11-30T00:00:00+07:00" */
+function awalHari(tanggal: string): string {
+  return `${tanggal}T00:00:00+07:00`
+}
+function besoknya(tanggal: string): string {
+  const d = new Date(`${tanggal}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
+  return d.toISOString().slice(0, 10)
+}
+
+/** Daftar nota (SPEC 7 `/nota`): terbaru di atas, 30 per halaman. */
+export function useDaftarNota(f: FilterNota) {
+  return useInfiniteQuery({
+    queryKey: ['nota', 'daftar', f],
+    initialPageParam: 0,
+    getNextPageParam: (akhir: { baris: unknown[]; jumlah: number; halaman: number }) =>
+      (akhir.halaman + 1) * PER_HALAMAN < akhir.jumlah ? akhir.halaman + 1 : undefined,
+    queryFn: async ({ pageParam }) => {
+      // Teks cari dipakai di sintaks filter PostgREST: buang karakter khusus.
+      const cari = f.cari.replace(/[,()*%\\:"]/g, ' ').trim()
+      let idCustomer: number[] = []
+      if (cari) {
+        const c = await supabase.from('customer').select('id').ilike('nama', `%${cari}%`).limit(200)
+        if (c.error) throw c.error
+        idCustomer = c.data.map((x) => x.id)
+      }
+
+      let q = supabase
+        .from('nota')
+        .select(
+          'id, nomor, jenis, tanggal, total, total_beli, untung, total_berat, status, penjual:customer!nota_penjual_id_fkey(nama), pembeli:customer!nota_pembeli_id_fkey(nama), nota_item(barang(nama))',
+          { count: 'exact' },
+        )
+      if (f.jenis) q = q.eq('jenis', f.jenis)
+      if (f.dari) q = q.gte('tanggal', awalHari(f.dari))
+      if (f.sampai) q = q.lt('tanggal', awalHari(besoknya(f.sampai)))
+      if (cari) {
+        const syarat = [`nomor.ilike.*${cari}*`]
+        if (idCustomer.length) syarat.push(`penjual_id.in.(${idCustomer})`, `pembeli_id.in.(${idCustomer})`)
+        q = q.or(syarat.join(','))
+      }
+      const dari = pageParam * PER_HALAMAN
+      const { data, error, count } = await q
+        .order('tanggal', { ascending: false })
+        .order('id', { ascending: false })
+        .range(dari, dari + PER_HALAMAN - 1)
+      if (error) throw error
+      return { baris: data, jumlah: count ?? 0, halaman: pageParam }
     },
   })
 }

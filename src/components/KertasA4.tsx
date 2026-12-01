@@ -27,6 +27,8 @@ export interface KertasA4Props {
   baris: BarisKertas[]
   totalBerat: number
   total: number
+  /** Nota dibatalkan: cap "DIBATALKAN" merah miring (SPEC 7 & 9) */
+  batal?: boolean
 }
 
 const BARIS_MINIMAL = 4
@@ -41,7 +43,7 @@ const pt = (n: number) => mm(n * 0.3528)
  * kotak penjual/pembeli & pembayaran, tabel, terbilang, total, tanda tangan.
  * Ukuran mengikuti lebar wadah, seperti kertas yang dikecilkan. Untung tidak pernah tercetak.
  */
-export function KertasA4({ usaha, judul, nomor, waktu, pihak, pembayaran, dicatatOleh, baris, totalBerat, total }: KertasA4Props) {
+export function KertasA4({ usaha, judul, nomor, waktu, pihak, pembayaran, dicatatOleh, baris, totalBerat, total, batal = false }: KertasA4Props) {
   const alamat = tanpaContoh(usaha.alamat).trim()
   const wa = tanpaContoh(usaha.wa).trim()
   const kosong = Math.max(0, BARIS_MINIMAL - baris.length)
@@ -51,9 +53,18 @@ export function KertasA4({ usaha, judul, nomor, waktu, pihak, pembayaran, dicata
     <div className="@container w-full">
       <article
         aria-label={`Pratinjau ${judul.toLowerCase()}`}
-        className="flex w-full flex-col bg-putih font-sans text-teks shadow-[0_2px_14px_rgb(0_0_0/0.14)] tabular-nums"
+        className="relative flex w-full flex-col overflow-hidden bg-putih font-sans text-teks shadow-[0_2px_14px_rgb(0_0_0/0.14)] tabular-nums"
         style={{ '--mm': 'calc(100cqw / 210)', minHeight: mm(297), padding: mm(16), fontSize: pt(10), borderRadius: mm(1.2) } as CSSProperties}
       >
+        {batal && (
+          <span
+            aria-label="Nota dibatalkan"
+            className="pointer-events-none absolute top-1/2 left-1/2 font-extrabold whitespace-nowrap text-merah opacity-25"
+            style={{ fontSize: pt(64), transform: 'translate(-50%, -50%) rotate(-30deg)' }}
+          >
+            DIBATALKAN
+          </span>
+        )}
         {/* Kop */}
         <header className="flex items-start justify-between" style={{ gap: mm(6) }}>
           <div className="flex min-w-0 items-center" style={{ gap: mm(4.5) }}>

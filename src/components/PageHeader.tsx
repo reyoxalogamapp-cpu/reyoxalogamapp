@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { tanggalPanjang, tanggalPendek } from '../lib/tanggal'
 import { Ikon } from './Ikon'
@@ -11,6 +12,8 @@ interface Props {
   kembali?: string
   /** Header Beranda HP: logo + "Reyoxa Logam" + tanggal (mockup papan Main). */
   beranda?: boolean
+  /** Ikon/penanda di kanan judul (mis. centang hijau "Nota Tersimpan") */
+  aksi?: ReactNode
 }
 
 /**
@@ -18,14 +21,17 @@ interface Props {
  * - HP: header hitam dengan garis emas 3 px (SPEC 8.3).
  * - Tablet/desktop: judul di atas latar terang (logo sudah ada di rail/sidebar).
  */
-export function PageHeader({ judul, sub, kembali, beranda = false }: Props) {
+export function PageHeader({ judul, sub, kembali, beranda = false, aksi }: Props) {
   return (
     <>
-      {beranda ? <HeaderBerandaHp /> : <HeaderHp judul={judul} sub={sub ?? tanggalPendek()} kembali={kembali} />}
+      {beranda ? <HeaderBerandaHp /> : <HeaderHp judul={judul} sub={sub ?? tanggalPendek()} kembali={kembali} aksi={aksi} />}
 
-      <header className="hidden flex-col gap-0.5 px-5 pt-[18px] tablet:flex desktop:px-9 desktop:pt-7">
-        <span className="text-[13px] text-teks-2">{sub ?? tanggalPanjang()}</span>
-        <h1 className="m-0 text-[24px] leading-tight font-extrabold text-hitam desktop:text-[28px]">{judul}</h1>
+      <header className="hidden items-center justify-between gap-4 px-5 pt-[18px] tablet:flex desktop:px-9 desktop:pt-7">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-[13px] text-teks-2">{sub ?? tanggalPanjang()}</span>
+          <h1 className="m-0 text-[24px] leading-tight font-extrabold text-hitam desktop:text-[28px]">{judul}</h1>
+        </div>
+        {aksi}
       </header>
     </>
   )
@@ -52,7 +58,7 @@ function HeaderBerandaHp() {
   )
 }
 
-function HeaderHp({ judul, sub, kembali }: { judul: string; sub: string; kembali?: string }) {
+function HeaderHp({ judul, sub, kembali, aksi }: { judul: string; sub: string; kembali?: string; aksi?: ReactNode }) {
   return (
     <header className="area-gelap border-b-[3px] border-emas-garis bg-hitam px-4 pt-[22px] pb-4 tablet:hidden">
       <div className="flex items-center gap-2">
@@ -69,6 +75,7 @@ function HeaderHp({ judul, sub, kembali }: { judul: string; sub: string; kembali
           <h1 className="m-0 text-[20px] leading-tight font-extrabold text-putih">{judul}</h1>
           <span className="text-[12px] text-krem-garis">{sub}</span>
         </div>
+        {aksi}
       </div>
     </header>
   )
