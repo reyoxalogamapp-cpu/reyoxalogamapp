@@ -1,153 +1,55 @@
 /**
  * PDF nota A4 (SPEC 9, papan NotaPDF), dibuat di browser dengan jsPDF + jspdf-autotable.
  * Modul ini dimuat hanya saat dibutuhkan (import dinamis) supaya aplikasi tetap ringan.
- * Font Plus Jakarta Sans di-embed; bila gagal, memakai Helvetica.
+ * Kop, font, dan footer dari dasarPdf.
  */
-import { GState, jsPDF } from 'jspdf'
+import { GState } from 'jspdf'
 import { autoTable } from 'jspdf-autotable'
-import fontBold from '../../assets/fonts/PlusJakartaSans-Bold.ttf?url'
-import fontExtraBold from '../../assets/fonts/PlusJakartaSans-ExtraBold.ttf?url'
-import fontItalic from '../../assets/fonts/PlusJakartaSans-Italic.ttf?url'
-import fontRegular from '../../assets/fonts/PlusJakartaSans-Regular.ttf?url'
 import type { DokumenNota } from '../dokumenNota'
 import { angka, angkaKg, rupiah } from '../format'
 import { tanggalJamNota } from '../tanggal'
-import { tanpaContoh } from '../teks'
 import { terbilang } from '../terbilang'
+import {
+  ABU,
+  EMAS_TUA,
+  GARIS_TABEL,
+  HITAM,
+  ISI,
+  KANAN,
+  LATAR,
+  LEBAR,
+  M,
+  MERAH,
+  TEKS,
+  TINGGI,
+  gambarFooter,
+  gambarKop,
+  keFile,
+  mulaiPdf,
+  yAkhirTabel,
+  type DataUsaha,
+} from './dasarPdf'
 
-export interface DataUsaha {
-  nama: string
-  alamat: string
-  wa: string
-  logoUrl: string | null
-  catatan: string
-}
-
-type RGB = [number, number, number]
-// Warna dari SPEC 9 / token 8.2
-const HITAM: RGB = [11, 11, 11]
-const TEKS: RGB = [26, 29, 33]
-const ABU: RGB = [94, 102, 112]
-const EMAS_TUA: RGB = [140, 106, 28]
-const EMAS: RGB = [184, 137, 43]
-const LATAR: RGB = [245, 244, 241]
-const GARIS_TABEL: RGB = [201, 196, 186]
-const GARIS: RGB = [227, 224, 218]
-const MERAH: RGB = [161, 27, 27]
-
-const M = 16 // margin (mm)
-const LEBAR = 210
-const TINGGI = 297
-const ISI = LEBAR - 2 * M
-
-// ---------------------------------------------------------------- aset
-
-async function keBase64(url: string): Promise<string> {
-  const buf = new Uint8Array(await (await fetch(url)).arrayBuffer())
-  let s = ''
-  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000))
-  return btoa(s)
-}
-
-const FONT = [
-  ['PJS-Regular.ttf', fontRegular, 'PJS', 'normal'],
-  ['PJS-Bold.ttf', fontBold, 'PJS', 'bold'],
-  ['PJS-Italic.ttf', fontItalic, 'PJS', 'italic'],
-  ['PJS-ExtraBold.ttf', fontExtraBold, 'PJSXB', 'normal'],
-] as const
-
-// Font diunduh sekali, lalu dipakai ulang untuk PDF berikutnya.
-let fontSiap: Promise<string[] | null> | null = null
-function muatFont(): Promise<string[] | null> {
-  fontSiap ??= Promise.all(FONT.map(([, url]) => keBase64(url))).catch(() => null)
-  return fontSiap
-}
-
-async function muatLogo(url: string): Promise<string | null> {
-  try {
-    const blob = await (await fetch(url)).blob()
-    return await new Promise((ok, gagal) => {
-      const r = new FileReader()
-      r.onload = () => ok(String(r.result))
-      r.onerror = gagal
-      r.readAsDataURL(blob)
-    })
-  } catch {
-    return null
-  }
-}
-
-/** Panggil lebih awal (mis. saat halaman nota dibuka) supaya PDF cepat jadi saat tombol diketuk. */
-export function siapkanPdf() {
-  void muatFont()
-}
-
-// ---------------------------------------------------------------- PDF
+export type { DataUsaha } from './dasarPdf'
+export { siapkanPdf } from './dasarPdf'
 
 export async function buatPdfNota(dok: DokumenNota, usaha: DataUsaha): Promise<File> {
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' })
-  const [isiFont, logo] = await Promise.all([muatFont(), muatLogo(usaha.logoUrl ?? '/logo-reyoxa.png')])
-
-  let biasa = 'helvetica'
-  let tebal = 'helvetica'
-  let gayaTebal: 'bold' | 'normal' = 'bold'
-  if (isiFont) {
-    try {
-      FONT.forEach(([nama, , keluarga, gaya], i) => {
-        doc.addFileToVFS(nama, isiFont[i])
-        doc.addFont(nama, keluarga, gaya)
-      })
-      biasa = 'PJS'
-      tebal = 'PJSXB'
-      gayaTebal = 'normal'
-    } catch {
-      /* Helvetica */
-    }
-  }
-  const huruf = (ukuran: number, gaya: 'normal' | 'bold' | 'italic' | 'xb' = 'normal', warna: RGB = TEKS) => {
-    if (gaya === 'xb') doc.setFont(tebal, gayaTebal)
-    else doc.setFont(biasa, gaya)
-    doc.setFontSize(ukuran)
-    doc.setTextColor(...warna)
-  }
+  const k = await mulaiPdf(usaha)
+  const { doc, huruf, biasa, tebal, gayaTebal } = k
 
   // ---------- Kop ----------
-  if (logo) {
-    try {
-      doc.addImage(logo, 'PNG', M, M, 26, 26, undefined, 'FAST')
-    } catch {
-      /* logo rusak/tidak terbaca: nota tetap dibuat tanpa logo */
-    }
-  }
-  const xNama = M + 26 + 4.5
-  const alamat = tanpaContoh(usaha.alamat).trim()
-  const wa = tanpaContoh(usaha.wa).trim()
-  huruf(18, 'xb')
-  doc.text(usaha.nama, xNama, M + 9.5)
-  huruf(9.5, 'normal', ABU)
-  let y = M + 15
-  for (const baris of doc.splitTextToSize(alamat, 80) as string[]) {
-    if (!alamat) break
-    doc.text(baris, xNama, y)
-    y += 4.4
-  }
-  if (wa) doc.text(`WA ${wa}`, xNama, y)
-
-  const kanan = LEBAR - M
+  gambarKop(k, usaha)
   huruf(22, 'xb', EMAS_TUA)
-  doc.text(dok.judul, kanan, M + 9.5, { align: 'right' })
+  doc.text(dok.judul, KANAN, M + 9.5, { align: 'right' })
   // "No. " lalu nomor tebal, rata kanan (digambar berurutan agar teks PDF terbaca "No. NB-0012")
   huruf(10, 'bold')
   const lebarNomor = doc.getTextWidth(dok.nomor)
   huruf(10)
-  doc.text('No. ', kanan - lebarNomor - doc.getTextWidth('No. '), M + 16)
+  doc.text('No. ', KANAN - lebarNomor - doc.getTextWidth('No. '), M + 16)
   huruf(10, 'bold')
-  doc.text(dok.nomor, kanan, M + 16, { align: 'right' })
+  doc.text(dok.nomor, KANAN, M + 16, { align: 'right' })
   huruf(10)
-  doc.text(tanggalJamNota(dok.waktu), kanan, M + 21.5, { align: 'right' })
-
-  doc.setFillColor(...EMAS)
-  doc.rect(M, M + 33, ISI, 1, 'F') // garis emas 1 mm
+  doc.text(tanggalJamNota(dok.waktu), KANAN, M + 21.5, { align: 'right' })
 
   // ---------- Kotak penjual/pembeli & pembayaran ----------
   const yKotak = M + 41
@@ -214,7 +116,7 @@ export async function buatPdfNota(dok: DokumenNota, usaha: DataUsaha): Promise<F
       }
     },
   })
-  y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 10
+  let y = yAkhirTabel(k) + 10
 
   // Ruang untuk terbilang, total, tanda tangan (± 75 mm); bila kurang, pindah halaman.
   if (y > TINGGI - M - 78) {
@@ -241,13 +143,13 @@ export async function buatPdfNota(dok: DokumenNota, usaha: DataUsaha): Promise<F
   huruf(10)
   doc.text('Total berat bersih', xTotal, y)
   huruf(10, 'xb')
-  doc.text(`${angkaKg(dok.totalBerat)} kg`, kanan, y, { align: 'right' })
+  doc.text(`${angkaKg(dok.totalBerat)} kg`, KANAN, y, { align: 'right' })
   doc.setFillColor(...HITAM)
-  doc.rect(xTotal, y + 3, kanan - xTotal, 0.8, 'F')
+  doc.rect(xTotal, y + 3, KANAN - xTotal, 0.8, 'F')
   huruf(14, 'xb')
   doc.text('TOTAL', xTotal, y + 11)
   huruf(16, 'xb')
-  doc.text(rupiah(dok.total), kanan, y + 11, { align: 'right' })
+  doc.text(rupiah(dok.total), KANAN, y + 11, { align: 'right' })
 
   // ---------- Tanda tangan ----------
   const yTtd = Math.max(yKiri, y + 16) + 22
@@ -267,16 +169,10 @@ export async function buatPdfNota(dok: DokumenNota, usaha: DataUsaha): Promise<F
   })
 
   // ---------- Footer (tiap halaman) & cap batal ----------
-  const halaman = doc.getNumberOfPages()
-  for (let i = 1; i <= halaman; i++) {
-    doc.setPage(i)
-    doc.setDrawColor(...GARIS)
-    doc.setLineWidth(0.3)
-    doc.line(M, TINGGI - M + 2, kanan, TINGGI - M + 2)
-    huruf(8, 'normal', ABU)
-    doc.text('Dicetak dari aplikasi Reyoxa Logam', M, TINGGI - M + 6.5)
-    doc.text(halaman > 1 ? `${dok.nomor} · hal. ${i}/${halaman}` : dok.nomor, kanan, TINGGI - M + 6.5, { align: 'right' })
-    if (dok.batal) {
+  gambarFooter(k, (i, n) => (n > 1 ? `${dok.nomor} · hal. ${i}/${n}` : dok.nomor))
+  if (dok.batal) {
+    for (let i = 1; i <= doc.getNumberOfPages(); i++) {
+      doc.setPage(i)
       // Cap miring 30°, berpusat di tengah halaman (titik awal dihitung manual)
       doc.setGState(new GState({ opacity: 0.22 }))
       huruf(64, 'xb', MERAH)
@@ -287,6 +183,5 @@ export async function buatPdfNota(dok: DokumenNota, usaha: DataUsaha): Promise<F
     }
   }
 
-  doc.setProperties({ title: `${dok.judul} ${dok.nomor}`, creator: 'Reyoxa Logam' })
-  return new File([doc.output('blob')], dok.namaFile, { type: 'application/pdf' })
+  return keFile(k, `${dok.judul} ${dok.nomor}`, dok.namaFile)
 }

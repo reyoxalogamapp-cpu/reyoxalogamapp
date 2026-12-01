@@ -91,6 +91,8 @@ export function useSimpanSaldoAwal() {
     onSettled: () => {
       qc.invalidateQueries({ queryKey: KUNCI })
       qc.invalidateQueries({ queryKey: ['ada-transaksi'] })
+      qc.invalidateQueries({ queryKey: ['ringkasan'] })
+      qc.invalidateQueries({ queryKey: ['buku'] })
     },
   })
 }

@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest'
+import {
+  barisKas,
+  barisNeraca,
+  keteranganMutasi,
+  nadaAngka,
+  namaFileBuku,
+  rumusNilaiStok,
+  susunBukuStok,
+  tanggalNeraca,
+  teksRumusLaba,
+  type MutasiMentah,
+  type RingkasanBulan,
+} from './buku'
+
+// SPEC 12 skenario 7 (setelah S2–S6): angka dari ringkasan_bulan
+const S7: RingkasanBulan = {
+  pembelian: 2189000,
+  kg_masuk: 41,
+  penjualan: 7245000,
+  kg_keluar: 57.5,
+  untung_penjualan: 339641,
+  untung_langsung: 240000,
+  jumlah_langsung: 1,
+  selisih_audit_kg: -4.5,
+  selisih_audit_rp: -350233,
+  laba: 229408,
+  kas_awal: 50000000,
+  tambah_modal: 0,
+  ambil_uang: 0,
+  kas_akhir: 55296000,
+  nilai_stok_awal: 60710000,
+  nilai_stok_akhir: 55643408,
+  modal_awal: 110710000,
+  total_harta: 110939408,
+  total_modal_laba: 110939408,
+  seimbang: true,
+}
+
+const mut = (x: Partial<MutasiMentah> & Pick<MutasiMentah, 'id' | 'barang_id' | 'sumber'>): MutasiMentah => ({
+  tanggal: '2026-11-03T03:00:00Z',
+  masuk_kg: 0,
+  keluar_kg: 0,
+  sisa_kg: 0,
+  sisa_nilai: 0,
+  keterangan: null,
+  nota: null,
+  ...x,
+})
+const nota = (nomor: string, status = 'aktif') => ({ id: 1, nomor, status, penjual: { nama: 'Pak Slamet' }, pembeli: { nama: 'Pabrik C' } })
+
+describe('kas & neraca (S7)', () => {
+  it('kas: awal + jual − beli + untung langsung = kas akhir 55.296.000', () => {
+    const k = barisKas(S7)
+    expect(k.map((b) => b.label)).toEqual([
+      'Kas awal bulan',
+      '+ Uang masuk dari nota jual',
+      '− Uang keluar untuk nota beli',
+      '+ Untung transaksi langsung',
+      'Kas akhir',
+    ])
+    const [awal, jual, beli, langsung, akhir] = k.map((b) => b.nilai)
+    expect(awal + jual - beli + langsung).toBe(akhir)
+    expect(akhir).toBe(55296000)
+  })
+  it('tambah modal & ambil uang hanya tampil bila ada', () => {
+    const k = barisKas({ ...S7, tambah_modal: 1000000, ambil_uang: 500000 })
+    expect(k.map((b) => b.label)).toContain('+ Tambah modal')
+    expect(k.map((b) => b.label)).toContain('− Ambil uang')
+    const n = barisNeraca({ ...S7, tambah_modal: 1000000, ambil_uang: 500000 })
+    expect(n.modal.find((b) => b.label === 'Ambil uang')?.nilai).toBe(-500000)
+  })
+  it('neraca: harta = kas + nilai stok; modal & laba = modal awal + laba (110.939.408)', () => {
+    const n = barisNeraca(S7)
+    expect(n.harta[0].nilai + n.harta[1].nilai).toBe(n.harta[2].nilai)
+    expect(n.modal[0].nilai + n.modal[1].nilai).toBe(n.modal[2].nilai)
+    expect(n.harta[2].nilai).toBe(110939408)
+    expect(n.modal[2].nilai).toBe(110939408)
+  })
+  it('rumus laba (SPEC 7.3)', () => {
+    expect(teksRumusLaba(S7)).toBe('Laba = untung penjualan 339.641 + untung langsung 240.000 − selisih audit 350.233 = 229.408.')
+    // S9: setelah NJ-0001 dibatalkan
+    expect(teksRumusLaba({ untung_penjualan: 0, untung_langsung: 240000, selisih_audit_rp: -350233, laba: -110233 })).toBe(
+      'Laba = untung penjualan 0 + untung langsung 240.000 − selisih audit 350.233 = −110.233.',
+    )
+  })
+  it('warna angka', () => {
+    expect(nadaAngka({ label: '', nilai: 5, arah: 'plus' })).toBe('hijau')
+    expect(nadaAngka({ label: '', nilai: -5, arah: 'plus' })).toBe('merah')
+    expect(nadaAngka({ label: '', nilai: 5, arah: 'minus' })).toBe('merah')
+    expect(nadaAngka({ label: '', nilai: 5 })).toBeNull()
+  })
+})
+
+describe('buku stok (SPEC 5.2)', () => {
+  const barang = [
+    { id: 1, nama: 'Tembaga', warna: '#B4632F', aktif: true },
+    { id: 2, nama: 'Aluminium', warna: '#9AA3AD', aktif: true },
+    { id: 3, nama: 'Timah', warna: '#7C8B99', aktif: false },
+  ]
+  it('keterangan: "NB-0004 · Pak Slamet", "NJ-0005 · Pabrik C", batal, audit, stok awal', () => {
+    expect(keteranganMutasi(mut({ id: 1, barang_id: 1, sumber: 'nota_beli', nota: nota('NB-0004') }))).toBe('NB-0004 · Pak Slamet')
+    expect(keteranganMutasi(mut({ id: 1, barang_id: 1, sumber: 'nota_jual', nota: nota('NJ-0005') }))).toBe('NJ-0005 · Pabrik C')
+    expect(keteranganMutasi(mut({ id: 1, barang_id: 1, sumber: 'nota_jual', nota: nota('NJ-0005', 'batal') }))).toBe('NJ-0005 · Pabrik C (dibatalkan)')
+    expect(keteranganMutasi(mut({ id: 1, barang_id: 1, sumber: 'batal_nota', keterangan: 'Batal NJ-0005', nota: nota('NJ-0005', 'batal') }))).toBe('Batal NJ-0005')
+    expect(keteranganMutasi(mut({ id: 1, barang_id: 1, sumber: 'audit', keterangan: 'Audit stok' }))).toBe('Audit stok')
+    expect(keteranganMutasi(mut({ id: 1, barang_id: 1, sumber: 'saldo_awal', keterangan: 'Saldo awal' }))).toBe('Stok awal')
+  })
+  it('saldo awal bulan + baris bulan ini urut id; akhir = baris terakhir (mockup Tembaga)', () => {
+    const awal = new Map([[1, { kg: 180, nilai: 21600000 }]])
+    const m = [
+      mut({ id: 12, barang_id: 1, sumber: 'nota_jual', keluar_kg: 60, sisa_kg: 165, sisa_nilai: 19800000, nota: nota('NJ-0005') }),
+      mut({ id: 10, barang_id: 1, sumber: 'nota_beli', masuk_kg: 45, sisa_kg: 225, sisa_nilai: 27000000, nota: nota('NB-0004') }),
+    ]
+    const [t, a] = susunBukuStok(barang, awal, m, '2026-11')
+    expect(t.baris.map((b) => [b.keterangan, b.masuk, b.keluar, b.sisa])).toEqual([
+      ['Saldo awal', 0, 0, 180],
+      ['NB-0004 · Pak Slamet', 45, 0, 225],
+      ['NJ-0005 · Pabrik C', 0, 60, 165],
+    ])
+    expect(t.baris[0].tanggal).toBe('2026-11-01T00:00:00+07:00')
+    expect(t.akhir).toEqual({ kg: 165, nilai: 19800000 })
+    // Logam tanpa keluar-masuk: hanya saldo awal 0, akhir = awal
+    expect(a.baris).toHaveLength(1)
+    expect(a.akhir).toEqual({ kg: 0, nilai: 0 })
+  })
+  it('bulan pertama: baris "Saldo awal" 0 dilewati bila langsung ada "Stok awal"', () => {
+    const m = [mut({ id: 1, barang_id: 1, sumber: 'saldo_awal', masuk_kg: 245.5, sisa_kg: 245.5, sisa_nilai: 29460000 })]
+    const [t] = susunBukuStok(barang, new Map(), m, '2026-12')
+    expect(t.baris.map((b) => b.keterangan)).toEqual(['Stok awal'])
+  })
+  it('logam nonaktif hanya tampil bila masih ada stok atau keluar-masuk', () => {
+    expect(susunBukuStok(barang, new Map(), [], '2026-11').map((b) => b.nama)).toEqual(['Tembaga', 'Aluminium'])
+    expect(susunBukuStok(barang, new Map([[3, { kg: 2, nilai: 100 }]]), [], '2026-11').map((b) => b.nama)).toContain('Timah')
+  })
+  it('nilai stok: "245,5 kg × HPP Rp 120.000"; HPP pecahan 2 desimal; kosong', () => {
+    expect(rumusNilaiStok({ kg: 245.5, nilai: 29460000 })).toBe('245,5 kg × HPP Rp 120.000')
+    expect(rumusNilaiStok({ kg: 257.5, nilai: 30924000 })).toBe('257,5 kg × HPP Rp 120.093,20')
+    expect(rumusNilaiStok({ kg: 0, nilai: 0 })).toBe('Stok kosong')
+  })
+})
+
+describe('lain-lain', () => {
+  it('tanggal neraca: hari ini untuk bulan berjalan, akhir bulan untuk bulan lalu', () => {
+    const kini = new Date('2026-12-01T07:00:00Z')
+    expect(tanggalNeraca('2026-12', kini)).toBe('2026-12-01')
+    expect(tanggalNeraca('2026-11', kini)).toBe('2026-11-30')
+    expect(tanggalNeraca('2026-02', kini)).toBe('2026-02-28')
+  })
+  it('nama file PDF', () => {
+    expect(namaFileBuku('November 2026')).toBe('Buku-Besar-Neraca_November-2026.pdf')
+  })
+})

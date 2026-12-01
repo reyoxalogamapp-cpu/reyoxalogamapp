@@ -41,7 +41,8 @@ export function useUbahPengaturan() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ubah,
-    onSuccess: () => qc.invalidateQueries({ queryKey: KUNCI }),
+    // Kas awal & tanggal mulai ikut menentukan ringkasan bulan
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: KUNCI }), qc.invalidateQueries({ queryKey: ['ringkasan'] })]),
   })
 }
 

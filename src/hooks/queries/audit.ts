@@ -50,6 +50,8 @@ export function useSimpanAudit() {
         qc.invalidateQueries({ queryKey: ['barang'] }),
         qc.invalidateQueries({ queryKey: ['ada-transaksi'] }),
         qc.invalidateQueries({ queryKey: ['audit'] }),
+        qc.invalidateQueries({ queryKey: ['ringkasan'] }),
+        qc.invalidateQueries({ queryKey: ['buku'] }),
       ]),
   })
 }

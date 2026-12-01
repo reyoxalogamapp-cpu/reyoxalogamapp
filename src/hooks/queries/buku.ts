@@ -1,0 +1,116 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { susunBukuStok, type BukuLogam, type MutasiMentah, type RingkasanBulan } from '../../lib/buku'
+import type { Stok } from '../../lib/hitung'
+import { supabase } from '../../lib/supabase'
+import { rentangBulan } from '../../lib/tanggal'
+import type { Database } from '../../types/database'
+import { pastikanTersimpan } from './simpan'
+
+export type KasLain = Database['public']['Tables']['kas_lain']['Row']
+
+
+/** Ringkasan satu bulan dari RPC `ringkasan_bulan` (owner): kas, laba, neraca. */
+export function useRingkasanBulan(bulan: string) {
+  return useQuery({
+    queryKey: ['ringkasan', bulan],
+    queryFn: async (): Promise<RingkasanBulan> => {
+      const { data, error } = await supabase.rpc('ringkasan_bulan', { p_bulan: `${bulan}-01` })
+      if (error) throw error
+      return data as unknown as RingkasanBulan
+    },
+  })
+}
+
+const PER_AMBIL = 1000 // batas baris per permintaan Data API
+
+/** Buku stok semua logam untuk satu bulan (SPEC 5.2 "Buku stok"). */
+export function useBukuStok(bulan: string) {
+  return useQuery({
+    queryKey: ['buku', bulan],
+    queryFn: async (): Promise<BukuLogam[]> => {
+      const r = rentangBulan(bulan)
+      const barang = await supabase.from('barang').select('id, nama, warna, aktif').order('urutan').order('id')
+      if (barang.error) throw barang.error
+
+      // Semua keluar-masuk bulan ini; diambil bertahap bila lebih dari 1.000 baris.
+      const mutasi: MutasiMentah[] = []
+      for (let dari = 0; ; dari += PER_AMBIL) {
+        const { data, error } = await supabase
+          .from('mutasi_stok')
+          .select(
+            'id, barang_id, tanggal, sumber, masuk_kg, keluar_kg, sisa_kg, sisa_nilai, keterangan, nota(id, nomor, status, penjual:customer!nota_penjual_id_fkey(nama), pembeli:customer!nota_pembeli_id_fkey(nama))',
+          )
+          .gte('tanggal', r.awal)
+          .lt('tanggal', r.akhir)
+          .order('id')
+          .range(dari, dari + PER_AMBIL - 1)
+        if (error) throw error
+        mutasi.push(...data)
+        if (data.length < PER_AMBIL) break
+      }
+
+      // Saldo awal bulan per logam = sisa baris terakhir sebelum tanggal 1.
+      const awal = new Map<number, Stok>()
+      await Promise.all(
+        barang.data.map(async (b) => {
+          const { data, error } = await supabase
+            .from('mutasi_stok')
+            .select('sisa_kg, sisa_nilai')
+            .eq('barang_id', b.id)
+            .lt('tanggal', r.awal)
+            .order('id', { ascending: false })
+            .limit(1)
+            .maybeSingle()
+          if (error) throw error
+          if (data) awal.set(b.id, { kg: data.sisa_kg, nilai: data.sisa_nilai })
+        }),
+      )
+      return susunBukuStok(barang.data, awal, mutasi, bulan)
+    },
+  })
+}
+
+/** Catatan tambah modal / ambil uang satu bulan (owner). */
+export function useKasLain(bulan: string) {
+  return useQuery({
+    queryKey: ['kas-lain', bulan],
+    queryFn: async (): Promise<KasLain[]> => {
+      const r = rentangBulan(bulan)
+      const { data, error } = await supabase
+        .from('kas_lain')
+        .select('*')
+        .gte('tanggal', r.tglAwal)
+        .lt('tanggal', r.tglAkhir)
+        .order('tanggal')
+        .order('id')
+      if (error) throw error
+      return data
+    },
+  })
+}
+
+function segarkanKas(qc: ReturnType<typeof useQueryClient>) {
+  return Promise.all([qc.invalidateQueries({ queryKey: ['kas-lain'] }), qc.invalidateQueries({ queryKey: ['ringkasan'] })])
+}
+
+/** Catat tambah modal / ambil uang (owner). Tidak memengaruhi laba. */
+export function useTambahKasLain() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (isi: { jenis: 'tambah_modal' | 'ambil_uang'; jumlah: number; tanggal: string; keterangan: string | null }) => {
+      pastikanTersimpan(await supabase.from('kas_lain').insert(isi).select('id'))
+    },
+    onSettled: () => segarkanKas(qc),
+  })
+}
+
+/** Hapus catatan kas lain yang salah (owner). */
+export function useHapusKasLain() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: number) => {
+      pastikanTersimpan(await supabase.from('kas_lain').delete().eq('id', id).select('id'))
+    },
+    onSettled: () => segarkanKas(qc),
+  })
+}

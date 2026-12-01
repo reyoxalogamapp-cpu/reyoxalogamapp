@@ -20,7 +20,7 @@ import { useAkun } from '../hooks/usePeran'
 import { dokumenNota, type NotaTersimpan, type SisiNota } from '../lib/dokumenNota'
 import { angkaKg, rupiah } from '../lib/format'
 import { pesanGalatData } from '../lib/galatData'
-import { bisaBagikanFile, unduhFile, urlWa } from '../lib/pdf/bagikan'
+import { kirimPdf, unduhFile } from '../lib/pdf/bagikan'
 import type { DataUsaha } from '../lib/pdf/notaPdf'
 import { tanggalJamNota } from '../lib/tanggal'
 
@@ -115,27 +115,11 @@ function IsiNota({ n }: { n: Nota }) {
 
   async function kirimWa() {
     pesan.atur(null)
-    const lewatBagikan = bisaBagikanFile()
-    // Desktop: buka jendela WhatsApp sekarang (masih dalam ketukan) supaya tidak diblokir browser.
-    const jendela = lewatBagikan ? null : window.open('', '_blank')
     setSibuk('wa')
     try {
-      const file = await buatPdf()
-      if (lewatBagikan) {
-        try {
-          await navigator.share({ files: [file], title: file.name, text: dok.teksBagikan })
-        } catch (e) {
-          if ((e as Error).name !== 'AbortError') throw e
-        }
-      } else {
-        unduhFile(file)
-        const url = urlWa(dok.teksBagikan, dok.noHp)
-        if (jendela) jendela.location.href = url
-        else window.open(url, '_blank', 'noopener')
-        pesan.sukses(`${file.name} sudah diunduh. Lampirkan file itu di WhatsApp yang terbuka.`)
-      }
+      const h = await kirimPdf(buatPdf, dok.teksBagikan, dok.noHp)
+      if (h.cara === 'unduh') pesan.sukses(`${h.nama} sudah diunduh. Lampirkan file itu di WhatsApp yang terbuka.`)
     } catch {
-      jendela?.close()
       pesan.galat('PDF gagal dibuat. Periksa internet lalu coba lagi.')
     } finally {
       setSibuk(null)

@@ -30,6 +30,8 @@ export function useSimpanNota() {
         qc.invalidateQueries({ queryKey: ['ada-transaksi'] }),
         qc.invalidateQueries({ queryKey: ['customer-terakhir'] }),
         qc.invalidateQueries({ queryKey: ['nota'] }),
+        qc.invalidateQueries({ queryKey: ['ringkasan'] }),
+        qc.invalidateQueries({ queryKey: ['buku'] }),
       ]),
   })
 }
@@ -66,6 +68,8 @@ export function useBatalNota() {
       Promise.all([
         qc.invalidateQueries({ queryKey: ['nota'] }),
         qc.invalidateQueries({ queryKey: ['barang'] }),
+        qc.invalidateQueries({ queryKey: ['ringkasan'] }),
+        qc.invalidateQueries({ queryKey: ['buku'] }),
       ]),
   })
 }
