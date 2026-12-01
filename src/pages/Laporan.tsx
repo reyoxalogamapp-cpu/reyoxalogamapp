@@ -176,6 +176,13 @@ export default function Laporan() {
                     </tr>
                   </thead>
                   <tbody>
+                    {daftar.length === 0 && (
+                      <tr className="border-t border-garis">
+                        <td colSpan={3} className="py-3 text-[14px] text-teks-2">
+                          Belum ada jenis logam.
+                        </td>
+                      </tr>
+                    )}
                     {daftar.map((b) => (
                       <tr key={b.barangId} className="border-t border-garis">
                         <th scope="row" className="py-2.5 text-left font-bold">

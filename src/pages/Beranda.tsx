@@ -71,7 +71,7 @@ export default function Beranda() {
           <StatCard label="Jual hari ini" nilai={nilai(h?.jual.rp)} keterangan={berat(h?.jual.kg)} />
         </div>
 
-        <nav aria-label="Tulis nota" className="grid grid-cols-2 gap-2.5 desktop:grid-cols-3">
+        <div role="group" aria-label="Tulis nota" className="grid grid-cols-2 gap-2.5 desktop:grid-cols-3">
           <Link
             to="/nota/baru?jenis=beli"
             className="flex h-16 items-center justify-center gap-2 rounded-kartu bg-emas-gradasi text-[16px] font-extrabold text-hitam no-underline shadow-tipis"
@@ -94,7 +94,7 @@ export default function Beranda() {
             Transaksi Langsung
             <span className="text-[12px] font-semibold">(beli &amp; jual sekaligus)</span>
           </Link>
-        </nav>
+        </div>
 
         <div className="grid grid-cols-1 items-start gap-3.5 tablet:grid-cols-2 tablet:gap-4 desktop:gap-6">
           {/* Stok gudang */}

@@ -1,4 +1,5 @@
 import { createBrowserRouter } from 'react-router'
+import { AkarAplikasi } from './components/AkarAplikasi'
 import { AppShell } from './components/AppShell'
 import { KhususOwner } from './components/KhususOwner'
 import { WajibMasuk } from './components/WajibMasuk'
@@ -29,37 +30,44 @@ import TidakDitemukan from './pages/TidakDitemukan'
  *   admin dialihkan ke Beranda. /pengaturan dan /pengaturan/customer terbuka untuk admin.
  */
 export const router = createBrowserRouter([
-  { path: '/masuk', Component: Masuk, ErrorBoundary: HalamanGalat },
-  { path: '/atur-password', Component: AturPassword, ErrorBoundary: HalamanGalat },
-
   {
-    Component: WajibMasuk,
+    // Akar semua rute: judul tab per halaman (handle.judul)
+    Component: AkarAplikasi,
     ErrorBoundary: HalamanGalat,
     children: [
+      { path: '/masuk', Component: Masuk, ErrorBoundary: HalamanGalat, handle: { judul: 'Masuk' } },
+      { path: '/atur-password', Component: AturPassword, ErrorBoundary: HalamanGalat, handle: { judul: 'Atur password' } },
+
       {
-        Component: AppShell,
+        Component: WajibMasuk,
+        ErrorBoundary: HalamanGalat,
         children: [
-          { index: true, Component: Beranda },
-          { path: 'nota', Component: DaftarNota },
-          { path: 'nota/baru', Component: NotaBaru },
-          { path: 'nota/:id', Component: NotaDetail },
-          { path: 'audit', Component: Audit },
           {
-            Component: KhususOwner,
+            Component: AppShell,
             children: [
-              { path: 'buku', Component: BukuBesar },
-              { path: 'laporan', Component: Laporan },
-              { path: 'pengaturan/usaha', Component: PengaturanUsaha },
-              { path: 'pengaturan/logo', Component: PengaturanLogo },
-              { path: 'pengaturan/kas', Component: PengaturanKas },
-              { path: 'pengaturan/logam', Component: PengaturanLogam },
-              { path: 'pengaturan/stok-awal', Component: PengaturanStokAwal },
-              { path: 'pengaturan/pengguna', Component: PengaturanPengguna },
+              { index: true, Component: Beranda, handle: { judul: 'Beranda' } },
+              { path: 'nota', Component: DaftarNota, handle: { judul: 'Daftar nota' } },
+              { path: 'nota/baru', Component: NotaBaru, handle: { judul: 'Nota baru' } },
+              { path: 'nota/:id', Component: NotaDetail, handle: { judul: 'Nota' } },
+              { path: 'audit', Component: Audit, handle: { judul: 'Audit & keuntungan' } },
+              {
+                Component: KhususOwner,
+                children: [
+                  { path: 'buku', Component: BukuBesar, handle: { judul: 'Buku besar & neraca' } },
+                  { path: 'laporan', Component: Laporan, handle: { judul: 'Laporan owner' } },
+                  { path: 'pengaturan/usaha', Component: PengaturanUsaha, handle: { judul: 'Data usaha' } },
+                  { path: 'pengaturan/logo', Component: PengaturanLogo, handle: { judul: 'Logo' } },
+                  { path: 'pengaturan/kas', Component: PengaturanKas, handle: { judul: 'Kas awal' } },
+                  { path: 'pengaturan/logam', Component: PengaturanLogam, handle: { judul: 'Jenis logam' } },
+                  { path: 'pengaturan/stok-awal', Component: PengaturanStokAwal, handle: { judul: 'Stok awal' } },
+                  { path: 'pengaturan/pengguna', Component: PengaturanPengguna, handle: { judul: 'Pengguna' } },
+                ],
+              },
+              { path: 'pengaturan', Component: Pengaturan, handle: { judul: 'Pengaturan' } },
+              { path: 'pengaturan/customer', Component: PengaturanCustomer, handle: { judul: 'Customer' } },
+              { path: '*', Component: TidakDitemukan, handle: { judul: 'Halaman tidak ada' } },
             ],
           },
-          { path: 'pengaturan', Component: Pengaturan },
-          { path: 'pengaturan/customer', Component: PengaturanCustomer },
-          { path: '*', Component: TidakDitemukan },
         ],
       },
     ],

@@ -55,6 +55,7 @@ function DaftarLogam({ barang }: { barang: Barang[] }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {barang.length === 0 && <p className="m-0 text-[14px] text-teks-2">Belum ada jenis logam. Tambahkan di bawah ini.</p>}
       <ul className="m-0 flex list-none flex-col divide-y divide-garis p-0">
         {barang.map((b, i) => (
           <li key={b.id} className="flex flex-col gap-3 py-1.5">
@@ -121,7 +122,7 @@ function PilihWarna({ id, nilai, onUbah }: { id: string; nilai: string; onUbah: 
         ))}
         <label
           htmlFor={id}
-          className={`flex h-11 cursor-pointer items-center gap-2 rounded-full border-2 px-2 text-[13px] font-semibold text-teks-2 ${
+          className={`flex cursor-pointer items-center gap-1 rounded-full border-2 pr-3 text-[13px] font-semibold text-teks-2 ${
             lain ? 'border-hitam' : 'border-transparent'
           }`}
         >
@@ -130,7 +131,7 @@ function PilihWarna({ id, nilai, onUbah }: { id: string; nilai: string; onUbah: 
             type="color"
             value={nilai.toLowerCase()}
             onChange={(e) => onUbah(e.target.value.toUpperCase())}
-            className="size-7 cursor-pointer rounded-full border-0 bg-transparent p-0"
+            className="size-11 cursor-pointer rounded-full border-0 bg-transparent p-0 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-2"
           />
           Lainnya
         </label>
