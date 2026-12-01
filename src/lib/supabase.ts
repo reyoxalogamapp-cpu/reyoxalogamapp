@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import type { Database } from '../types/database'
 import { kunciRahasia } from './kunci'
 
 /**
@@ -7,8 +8,8 @@ import { kunciRahasia } from './kunci'
  * Kunci yang dipakai HANYA kunci publik (anon / publishable). Keamanan data
  * dijaga Row Level Security di database (SPEC 5.3), bukan oleh kerahasiaan kunci.
  *
- * Fase 1: setelah `supabase gen types typescript` → `src/types/database.ts`,
- * ganti menjadi `createClient<Database>(…)`.
+ * Tipe tabel & RPC dari `src/types/database.ts`. Setelah menambah migration,
+ * buat ulang dengan `npm run db:types` (butuh Supabase lokal berjalan).
  */
 
 const url = import.meta.env.VITE_SUPABASE_URL?.trim() ?? ''
@@ -29,7 +30,7 @@ if (!supabaseSiap) {
   )
 }
 
-export const supabase = createClient(
+export const supabase = createClient<Database>(
   // Nilai pengganti hanya agar tampilan tetap bisa dibuka sebelum .env diisi.
   supabaseSiap ? url : 'http://localhost:54321',
   supabaseSiap ? kunci : 'belum-diisi',
