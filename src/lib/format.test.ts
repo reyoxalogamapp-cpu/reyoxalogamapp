@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { angka, angkaDuaDesimal, angkaKg, bulatKg, kg, parseKg, parseRp, rupiah } from './format'
+import { angka, angkaDuaDesimal, angkaKg, bulatKg, hppPerKg, kg, parseKg, parseRp, rupiah } from './format'
 
 describe('tampilan angka (AGENTS.md: "Rp 1.464.000" dan "12,5 kg")', () => {
   it('rupiah', () => {
@@ -19,6 +19,7 @@ describe('tampilan angka (AGENTS.md: "Rp 1.464.000" dan "12,5 kg")', () => {
 
   it('HPP 2 desimal (SPEC 4: Rp 120.093,20/kg)', () => {
     expect(angkaDuaDesimal(120093.2)).toBe('120.093,20')
+    expect(hppPerKg(120093.2)).toBe('Rp 120.093,20/kg')
   })
 })
 

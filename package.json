@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:db": "supabase test db",
+    "test:beda": "node scripts/uji-beda-db.mjs",
     "db:types": "supabase gen types typescript --local --schema public > src/types/database.ts"
   },
   "dependencies": {

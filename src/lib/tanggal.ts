@@ -40,6 +40,22 @@ export function tanggalPanjangDari(isoTanggal: string): string {
   return tanpaHari.format(new Date(isoTanggal + 'T12:00:00Z'))
 }
 
+const tglNota = new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: ZONA_WAKTU,
+})
+
+/** Waktu nota (timestamptz) → "29 November 2026 · 10.24" (SPEC 9, jam Jakarta). */
+export function tanggalJamNota(waktu: string | Date): string {
+  const b = Object.fromEntries(tglNota.formatToParts(new Date(waktu)).map((p) => [p.type, p.value]))
+  return `${b.day} ${b.month} ${b.year} · ${b.hour}.${b.minute}`
+}
+
 /** Tanggal hari ini di Jakarta, format "YYYY-MM-DD" (untuk <input type="date">). */
 export function hariIniJakarta(d: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: ZONA_WAKTU }).format(d)

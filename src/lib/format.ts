@@ -4,7 +4,6 @@
  * (`kg()` / `rp()` di Nota.dc.html), dengan tambahan: titik ribuan di berat
  * ("1.250" = 1.250 kg, seperti "Aluminium 1.250 kg" di SPEC 12).
  *
- * Dibuat di Fase 3 karena Pengaturan butuh isian Rp & kg; Fase 4 melengkapinya.
  */
 
 const MINUS = '−'
@@ -39,6 +38,11 @@ export function kg(n: number): string {
 /** HPP 120093.2 → "120.093,20" (2 desimal, hanya untuk tampilan) */
 export function angkaDuaDesimal(n: number): string {
   return tanda(n, fDua.format(Math.abs(n)))
+}
+
+/** HPP rata-rata → "Rp 120.093,20/kg" (SPEC 4) */
+export function hppPerKg(n: number): string {
+  return tanda(n, `Rp ${fDua.format(Math.abs(n))}/kg`)
 }
 
 /** Bulatkan ke 1 desimal tanpa galat pecahan biner (12,55 → 12,6). */
