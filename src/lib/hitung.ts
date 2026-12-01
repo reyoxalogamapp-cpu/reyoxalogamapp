@@ -216,6 +216,27 @@ export function hitungNota(jenis: JenisNota, masukan: BarisMasukan[], stok?: Map
   return { baris, totalBerat: keKg(berat10), total, totalBeli, totalHppKeluar: totalHpp, untung, galat }
 }
 
+/**
+ * Stok tiap logam setelah baris-baris nota diterapkan (beli menambah, jual mengurangi,
+ * langsung tidak mengubah stok). Baris yang galat dilewati. Peta asli tidak diubah.
+ */
+export function terapkanNota(jenis: JenisNota, masukan: BarisMasukan[], stok: Map<number, Stok>): Map<number, Stok> {
+  const hasil = new Map(stok)
+  if (jenis === 'langsung') return hasil
+  const h = hitungNota(jenis, masukan, stok)
+  masukan.forEach((m, i) => {
+    const b = h.baris[i]
+    const s = hasil.get(m.barangId)
+    if (b.galat || !s) return
+    if (jenis === 'beli') hasil.set(m.barangId, setelahBeli(s, b.bersih, b.jumlah))
+    else {
+      const j = setelahJual(m.nama, s, b.bersih)
+      if (j.ok) hasil.set(m.barangId, j.stok)
+    }
+  })
+  return hasil
+}
+
 // ---------------------------------------------------------------- laporan bulanan
 
 export interface MasukanRingkasan {

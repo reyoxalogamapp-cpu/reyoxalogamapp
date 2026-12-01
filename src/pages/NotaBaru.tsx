@@ -1,19 +1,567 @@
-import { useSearchParams } from 'react-router'
-import { HalamanSementara } from '../components/HalamanSementara'
+import { useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { AngkaInput } from '../components/AngkaInput'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { CustomerPicker } from '../components/CustomerPicker'
+import { DataTerisi } from '../components/DataTerisi'
+import { HasilBox } from '../components/HasilBox'
+import { Ikon } from '../components/Ikon'
+import { IsianPanjang } from '../components/Isian'
+import { KertasA4 } from '../components/KertasA4'
+import { LogamCard } from '../components/LogamCard'
+import { Pesan } from '../components/Pesan'
+import { SegmentedTabs } from '../components/SegmentedTabs'
+import { Tombol } from '../components/Tombol'
+import { useBarang, type Barang } from '../hooks/queries/barang'
+import type { Customer } from '../hooks/queries/customer'
+import { useSimpanNota } from '../hooks/queries/nota'
+import { usePengaturan } from '../hooks/queries/pengaturan'
+import { useAkun } from '../hooks/usePeran'
+import { angka, angkaKg, rupiah } from '../lib/format'
+import { pesanGalatData } from '../lib/galatData'
+import {
+  beratBersih,
+  hitungNota,
+  hppKeluar,
+  hppRata,
+  kaliKgHarga,
+  persepuluh,
+  setelahBeli,
+  terapkanNota,
+  type BarisMasukan,
+  type JenisNota,
+  type Stok,
+} from '../lib/hitung'
+import { tanggalPanjang } from '../lib/tanggal'
 
-const JENIS = { beli: 'Nota beli', jual: 'Nota jual', langsung: 'Transaksi langsung' } as const
+const PILIHAN_JENIS: { nilai: JenisNota; teks: string }[] = [
+  { nilai: 'beli', teks: 'Beli' },
+  { nilai: 'jual', teks: 'Jual' },
+  { nilai: 'langsung', teks: 'Langsung' },
+]
+const NAMA_JENIS: Record<JenisNota, string> = { beli: 'Nota Beli', jual: 'Nota Jual', langsung: 'Transaksi Langsung' }
+const MAKS_BARIS = 30
 
+interface BarisNota {
+  kunci: number
+  barangId: number
+  kotor: number
+  potongan: number
+  /** Beli: harga beli. Jual & langsung: harga jual */
+  harga: number
+  /** Khusus langsung */
+  hargaBeli?: number
+}
+
+/** /nota/baru?jenis=beli|jual|langsung — Tulis nota (SPEC 7.1, papan Nota / NotaTablet / NotaDesktop). */
 export default function NotaBaru() {
-  const [params] = useSearchParams()
-  const jenis = params.get('jenis')
-  const label = jenis && jenis in JENIS ? JENIS[jenis as keyof typeof JENIS] : JENIS.beli
+  const [cari, setCari] = useSearchParams()
+  const p = cari.get('jenis')
+  const jenis: JenisNota = p === 'jual' || p === 'langsung' ? p : 'beli'
+  const barang = useBarang()
+  const [jenisTunda, setJenisTunda] = useState<JenisNota | null>(null)
+  const [kosongkan, setKosongkan] = useState(0)
+  const jumlahBaris = useRef(0)
+
+  function gantiJenis(j: JenisNota) {
+    setJenisTunda(null)
+    jumlahBaris.current = 0
+    setKosongkan((k) => k + 1) // form dibuat ulang: baris & isian kosong
+    setCari({ jenis: j }, { replace: true })
+  }
+  function mintaGanti(j: JenisNota) {
+    if (j === jenis) return
+    if (jumlahBaris.current > 0) setJenisTunda(j)
+    else gantiJenis(j)
+  }
+
+  const tab = (latar: 'gelap' | 'terang', className: string) => (
+    <SegmentedTabs label="Jenis nota" pilihan={PILIHAN_JENIS} nilai={jenis} onPilih={mintaGanti} latar={latar} className={className} />
+  )
+
   return (
-    <HalamanSementara
-      judul="Nota Baru"
-      sub={label}
-      kembali="/"
-      fase={5}
-      isi="tulis nota beli, jual, dan transaksi langsung, lengkap dengan pratinjau A4 di tablet dan desktop."
-    />
+    <>
+      {/* HP: header hitam + tab di dalamnya (papan Nota) */}
+      <header className="area-gelap border-b-[3px] border-emas-garis bg-hitam px-4 pt-5 pb-3 tablet:hidden">
+        <div className="flex items-center gap-2">
+          <Link to="/" aria-label="Kembali ke beranda" className="flex size-11 shrink-0 items-center justify-center rounded-tombol text-putih">
+            <Ikon nama="kembali" tebal={2} />
+          </Link>
+          <h1 className="m-0 text-[20px] font-extrabold text-putih">Nota Baru</h1>
+        </div>
+        {tab('gelap', 'mt-2.5')}
+      </header>
+      {/* Tablet/desktop: judul kiri, tab kanan (papan NotaTablet/NotaDesktop) */}
+      <header className="hidden items-center justify-between gap-4 px-5 pt-[18px] tablet:flex desktop:px-9 desktop:pt-7">
+        <div className="flex flex-col">
+          <span className="hidden text-[13px] text-teks-2 desktop:block">{tanggalPanjang()}</span>
+          <h1 className="m-0 text-[24px] leading-tight font-extrabold text-hitam desktop:text-[28px]">Nota Baru</h1>
+        </div>
+        {tab('terang', 'w-full max-w-[540px]')}
+      </header>
+
+      <div className="px-4 pt-3 pb-28 tablet:px-5 tablet:pt-4 tablet:pb-6 desktop:px-9 desktop:pt-5">
+        <DataTerisi query={barang}>
+          {(semua) => (
+            <FormNota
+              key={`${jenis}-${kosongkan}`}
+              jenis={jenis}
+              barang={semua}
+              onJumlahBaris={(n) => (jumlahBaris.current = n)}
+            />
+          )}
+        </DataTerisi>
+      </div>
+
+      <ConfirmDialog
+        buka={jenisTunda !== null}
+        judul={`Ganti ke ${jenisTunda ? NAMA_JENIS[jenisTunda] : ''}?`}
+        isi="Barang yang sudah ada di nota ini akan dihapus."
+        teksYa="Ganti & kosongkan"
+        bahaya
+        onYa={() => jenisTunda && gantiJenis(jenisTunda)}
+        onBatal={() => setJenisTunda(null)}
+      />
+    </>
+  )
+}
+
+function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: Barang[]; onJumlahBaris: (n: number) => void }) {
+  const navigate = useNavigate()
+  const akun = useAkun()
+  const usaha = usePengaturan().data
+  const simpanNota = useSimpanNota()
+  const langsung = jenis === 'langsung'
+
+  const [penjual, setPenjual] = useState<Customer | null>(null)
+  const [pembeli, setPembeli] = useState<Customer | null>(null)
+  const [barangId, setBarangId] = useState<number | null>(null)
+  const [kotor, setKotor] = useState<number | null>(null)
+  const [potongan, setPotongan] = useState<number | null>(null)
+  const [harga, setHarga] = useState<number | null>(null)
+  const [hargaBeli, setHargaBeli] = useState<number | null>(null)
+  const [baris, setBarisAsli] = useState<BarisNota[]>([])
+  const [pembayaran, setPembayaran] = useState<'tunai' | 'transfer'>('tunai')
+  const [catatan, setCatatan] = useState('')
+  const [galat, setGalat] = useState<string | null>(null)
+  const kunci = useRef(1)
+  const sedangSimpan = useRef(false)
+  const kotorRef = useRef<HTMLInputElement>(null)
+
+  function setBaris(baru: BarisNota[]) {
+    setBarisAsli(baru)
+    onJumlahBaris(baru.length)
+    setGalat(null)
+  }
+
+  const aktif = barang.filter((b) => b.aktif)
+  const peta = new Map(barang.map((b) => [b.id, b]))
+  const stokAwal = new Map<number, Stok>(barang.map((b) => [b.id, { kg: b.stok_kg, nilai: b.nilai_stok }]))
+  const keMasukan = (r: BarisNota): BarisMasukan => ({
+    barangId: r.barangId,
+    nama: peta.get(r.barangId)?.nama ?? 'Logam',
+    kotor: r.kotor,
+    potongan: r.potongan,
+    harga: r.harga,
+    hargaBeli: r.hargaBeli,
+  })
+  const masukan = baris.map(keMasukan)
+  const nota = hitungNota(jenis, masukan, stokAwal)
+
+  // ----- baris yang sedang diisi -----
+  const b = peta.get(barangId ?? aktif[0]?.id ?? -1)
+  const bersih = beratBersih(kotor ?? 0, potongan ?? 0)
+  const stokSebelum = b ? (terapkanNota(jenis, masukan, stokAwal).get(b.id) ?? { kg: 0, nilai: 0 }) : { kg: 0, nilai: 0 }
+  const jumlah = kaliKgHarga(Math.max(bersih, 0), harga ?? 0)
+  const jumlahBeli = kaliKgHarga(Math.max(bersih, 0), hargaBeli ?? 0)
+  const stokKurang = jenis === 'jual' && persepuluh(bersih) > persepuluh(stokSebelum.kg)
+  const bersihSalah = (kotor ?? 0) > 0 && persepuluh(bersih) <= 0n
+
+  let alasan: string | null = null
+  if (!b) alasan = 'Pilih jenis logam.'
+  else if (!((kotor ?? 0) > 0)) alasan = 'Isi berat timbang.'
+  else if (bersihSalah) alasan = 'Potongan harus lebih kecil dari berat timbang.'
+  else if (langsung && !((hargaBeli ?? 0) > 0)) alasan = 'Isi harga beli.'
+  else if (!((harga ?? 0) > 0)) alasan = langsung ? 'Isi harga jual.' : 'Isi harga per kg.'
+  else if (stokKurang) alasan = `Stok ${b.nama} tidak cukup.`
+  else if (baris.length >= MAKS_BARIS) alasan = `Maksimal ${MAKS_BARIS} barang per nota.`
+
+  const hasil = (() => {
+    if (!b) return { rumus: 'Pilih jenis logam dulu', hasil: rupiah(0) }
+    if (bersihSalah)
+      return {
+        rumus: `Bersih ${angkaKg(bersih)} kg`,
+        hasil: rupiah(0),
+        info1: 'Potongan harus lebih kecil dari berat timbang.',
+        peringatan: true,
+      }
+    if (langsung)
+      return {
+        rumus: `Untung = ${angkaKg(bersih)} kg × (${angka(harga ?? 0)} − ${angka(hargaBeli ?? 0)})`,
+        hasil: rupiah(jumlah - jumlahBeli),
+        info1: `Bayar ke penjual ${rupiah(jumlahBeli)} · tagih ke pembeli ${rupiah(jumlah)}`,
+        info2: 'Stok gudang tidak berubah',
+      }
+    const rumus = `Bersih ${angkaKg(bersih)} kg × ${rupiah(harga ?? 0)}`
+    const lengkap = bersih > 0 && (harga ?? 0) > 0
+    const hppLama = hppRata(stokSebelum)
+    if (jenis === 'beli') {
+      const sesudah = setelahBeli(stokSebelum, bersih, jumlah)
+      const hppBaru = hppRata(sesudah)
+      return {
+        rumus,
+        hasil: rupiah(jumlah),
+        info1: `Stok ${b.nama} jadi ${angkaKg(sesudah.kg)} kg`,
+        info2:
+          lengkap && hppBaru != null
+            ? `HPP rata-rata jadi ${rupiah(Math.round(hppBaru))}/kg (sebelumnya ${hppLama != null ? angka(Math.round(hppLama)) : 'belum ada'})`
+            : `HPP rata-rata sekarang ${hppLama != null ? rupiah(Math.round(hppLama)) + '/kg' : 'belum ada'}`,
+      }
+    }
+    if (stokKurang) return { rumus, hasil: rupiah(jumlah), info1: `Stok tidak cukup! Sisa ${angkaKg(stokSebelum.kg)} kg`, peringatan: true }
+    const untung = jumlah - hppKeluar(stokSebelum, Math.max(bersih, 0))
+    return {
+      rumus,
+      hasil: rupiah(jumlah),
+      info1: `Stok ${b.nama} jadi ${angkaKg(stokSebelum.kg - Math.max(bersih, 0))} kg`,
+      info2: lengkap ? `Perkiraan untung (jual − HPP ${angka(Math.round(hppLama ?? 0))}): ${rupiah(untung)}` : undefined,
+    }
+  })()
+
+  function pilihBarang(id: number) {
+    setBarangId(id)
+    setHarga(null)
+    setHargaBeli(null)
+    requestAnimationFrame(() => kotorRef.current?.focus())
+  }
+
+  function tambah() {
+    if (alasan || !b) return
+    setBaris([
+      ...baris,
+      {
+        kunci: kunci.current++,
+        barangId: b.id,
+        kotor: kotor!,
+        potongan: potongan ?? 0,
+        harga: harga!,
+        hargaBeli: langsung ? hargaBeli! : undefined,
+      },
+    ])
+    // Berat dikosongkan; harga tetap untuk timbangan berikutnya dengan logam yang sama.
+    setKotor(null)
+    setPotongan(null)
+    kotorRef.current?.focus()
+  }
+
+  // ----- simpan -----
+  function cekSiap(): string | null {
+    if (jenis !== 'jual' && !penjual) return 'Pilih penjual dulu.'
+    if (jenis !== 'beli' && !pembeli) return 'Pilih pembeli dulu.'
+    if (langsung && penjual!.id === pembeli!.id) return 'Penjual dan pembeli harus orang yang berbeda.'
+    if (baris.length === 0) return 'Nota belum berisi barang. Isi berat dan harga, lalu ketuk + Tambah ke Nota.'
+    return nota.galat
+  }
+
+  function simpan() {
+    if (sedangSimpan.current) return // ketuk dua kali cepat → tetap satu nota (skenario 12)
+    const salah = cekSiap()
+    if (salah) {
+      setGalat(salah)
+      return
+    }
+    sedangSimpan.current = true
+    setGalat(null)
+    simpanNota.mutate(
+      {
+        jenis,
+        penjual_id: jenis !== 'jual' ? penjual!.id : null,
+        pembeli_id: jenis !== 'beli' ? pembeli!.id : null,
+        pembayaran,
+        catatan: catatan.trim() || null,
+        items: baris.map((r) => ({
+          barang_id: r.barangId,
+          kotor_kg: r.kotor,
+          potongan_kg: r.potongan,
+          harga: r.harga,
+          ...(langsung ? { harga_beli: r.hargaBeli } : {}),
+        })),
+      },
+      {
+        onSuccess: (r) => navigate(`/nota/${r.id}`, { replace: true }),
+        onError: (g) => {
+          sedangSimpan.current = false
+          setGalat(pesanGalatData(g))
+        },
+      },
+    )
+  }
+
+  const kepada = jenis === 'beli' ? penjual : pembeli
+  const ringkas = `${langsung ? 'Untung · ' : ''}${baris.length} barang · ${angkaKg(nota.totalBerat)} kg`
+  const totalLabel = langsung ? rupiah(nota.untung ?? 0) : rupiah(nota.total)
+  const teksSimpan = simpanNota.isPending ? 'Menyimpan…' : langsung ? 'Simpan 2 Nota' : 'Simpan Nota'
+  const sibuk = simpanNota.isPending || simpanNota.isSuccess
+  const pesanGalat = galat && <Pesan varian="galat">{galat}</Pesan>
+
+  const hargaTerakhir = (nilai: number, sekarang: number | null, pakai: (n: number) => void) =>
+    nilai > 0 && sekarang !== nilai ? (
+      <button
+        type="button"
+        onClick={() => pakai(nilai)}
+        aria-label={`Pakai harga terakhir ${rupiah(nilai)}`}
+        className="flex min-h-11 cursor-pointer items-center self-start border-0 bg-transparent p-0 text-left font-sans text-[13px] font-semibold whitespace-nowrap text-emas-tua underline underline-offset-4"
+      >
+        Terakhir {rupiah(nilai)}
+      </button>
+    ) : undefined
+
+  if (aktif.length === 0) {
+    return <Pesan varian="info">Belum ada jenis logam aktif. Tambahkan di Pengaturan → Jenis logam.</Pesan>
+  }
+
+  return (
+    <div className="grid items-start gap-4 tablet:grid-cols-[minmax(360px,1fr)_minmax(0,430px)] desktop:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] desktop:gap-6">
+      {/* ---------------- Form ---------------- */}
+      <div className="flex min-w-0 flex-col gap-3">
+        <section aria-label="Customer" className="flex flex-col gap-2 rounded-kartu bg-putih p-3.5 tablet:p-4">
+          {langsung ? (
+            <div className="grid grid-cols-2 gap-2">
+              <CustomerPicker label="Penjual" judul="Pilih penjual" terpilih={penjual} onPilih={setPenjual} kecuali={pembeli?.id} ringkas />
+              <CustomerPicker label="Pembeli" judul="Pilih pembeli" terpilih={pembeli} onPilih={setPembeli} kecuali={penjual?.id} ringkas />
+            </div>
+          ) : jenis === 'beli' ? (
+            <CustomerPicker label="Penjual (dari daftar customer)" judul="Pilih penjual" terpilih={penjual} onPilih={setPenjual} labelSamping />
+          ) : (
+            <CustomerPicker label="Pembeli (dari daftar customer)" judul="Pilih pembeli" terpilih={pembeli} onPilih={setPembeli} labelSamping />
+          )}
+        </section>
+
+        <section aria-label="Pilih jenis logam" className="grid grid-cols-2 gap-2 tablet:grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
+          {aktif.map((x) => (
+            <LogamCard
+              key={x.id}
+              nama={x.nama}
+              stokKg={stokAwal.get(x.id)!.kg}
+              hpp={x.hpp}
+              terpilih={x.id === b?.id}
+              onPilih={() => pilihBarang(x.id)}
+            />
+          ))}
+        </section>
+
+        <section aria-label="Berat dan harga" className="flex flex-col gap-3 rounded-kartu bg-putih p-3.5 tablet:p-4">
+          <div className="grid grid-cols-2 gap-2.5">
+            <AngkaInput
+              id="berat-timbang"
+              label="Berat timbang (kg)"
+              jenis="kg"
+              nilai={kotor}
+              onUbah={setKotor}
+              besar
+              tegas
+              satuan={false}
+              placeholder="0"
+              masukanRef={kotorRef}
+            />
+            <AngkaInput id="potongan" label="Potongan kotor (kg)" jenis="kg" nilai={potongan} onUbah={setPotongan} besar satuan={false} placeholder="0" />
+          </div>
+          {langsung ? (
+            <div className="grid grid-cols-2 gap-2.5">
+              <AngkaInput
+                id="harga-beli"
+                label="Harga beli /kg (Rp)"
+                jenis="rp"
+                nilai={hargaBeli}
+                onUbah={setHargaBeli}
+                besar
+                satuan={false}
+                placeholder="0"
+                keterangan={b && hargaTerakhir(b.harga_beli, hargaBeli, setHargaBeli)}
+              />
+              <AngkaInput
+                id="harga-jual"
+                label="Harga jual /kg (Rp)"
+                jenis="rp"
+                nilai={harga}
+                onUbah={setHarga}
+                besar
+                satuan={false}
+                placeholder="0"
+                keterangan={b && hargaTerakhir(b.harga_jual, harga, setHarga)}
+              />
+            </div>
+          ) : (
+            <AngkaInput
+              id="harga"
+              label={jenis === 'beli' ? 'Harga beli per kg (Rp)' : 'Harga jual per kg (Rp)'}
+              jenis="rp"
+              nilai={harga}
+              onUbah={setHarga}
+              besar
+              satuan={false}
+              placeholder="0"
+              keterangan={b && hargaTerakhir(jenis === 'beli' ? b.harga_beli : b.harga_jual, harga, setHarga)}
+            />
+          )}
+          <HasilBox {...hasil} />
+          <button
+            type="button"
+            onClick={tambah}
+            disabled={alasan !== null}
+            className="h-[50px] cursor-pointer rounded-[14px] border-2 border-emas-tua bg-putih font-sans text-[15px] font-extrabold text-emas-tua disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            + Tambah ke Nota
+          </button>
+          {alasan && ((kotor ?? 0) > 0 || (harga ?? 0) > 0) && (
+            <p className="-mt-1 mb-0 text-center text-[13px] text-teks-2">{alasan}</p>
+          )}
+        </section>
+
+        <section aria-label="Isi nota" className="flex flex-col rounded-kartu bg-putih px-3.5 py-1">
+          {baris.length === 0 ? (
+            <p className="my-2.5 text-[13px] text-teks-2">Belum ada barang di nota ini.</p>
+          ) : (
+            baris.map((r, i) => {
+              const h = nota.baris[i]
+              const nama = peta.get(r.barangId)?.nama ?? 'Logam'
+              return (
+                <div key={r.kunci} className="flex items-center gap-2 border-b border-garis py-2.5 last:border-b-0">
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="font-bold">{nama}</span>
+                    <span className="text-[12px] text-teks-2 tabular-nums">
+                      {langsung
+                        ? `${angkaKg(h.bersih)} kg · beli ${angka(r.hargaBeli ?? 0)} → jual ${angka(r.harga)}`
+                        : `${angkaKg(r.kotor)} − ${angkaKg(r.potongan)} = ${angkaKg(h.bersih)} kg × ${angka(r.harga)}`}
+                    </span>
+                    {h.galat && <span className="text-[12px] font-bold text-merah">{h.galat}</span>}
+                  </div>
+                  <span className="text-right font-extrabold tabular-nums">
+                    {langsung ? `untung ${angka(h.jumlah - h.jumlahBeli)}` : angka(h.jumlah)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Hapus baris ${i + 1}: ${nama}`}
+                    onClick={() => setBaris(baris.filter((x) => x.kunci !== r.kunci))}
+                    className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-tombol border-0 bg-transparent font-sans text-[22px] text-merah hover:bg-merah-bg"
+                  >
+                    ×
+                  </button>
+                </div>
+              )
+            })
+          )}
+        </section>
+
+        <details className="group rounded-kartu bg-putih px-3.5">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 font-bold [&::-webkit-details-marker]:hidden">
+            Lainnya
+            <span className="text-[13px] font-semibold text-teks-2">pembayaran & catatan</span>
+            <span className="ml-auto text-[13px] font-semibold text-teks-2">{pembayaran === 'transfer' ? 'Transfer' : 'Tunai'}</span>
+            <Ikon nama="turun" ukuran={18} className="shrink-0 text-teks-2 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="flex flex-col gap-3 pb-3.5">
+            <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+              <legend className="mb-1.5 p-0 text-[13px] font-semibold text-teks-2">Pembayaran</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {(['tunai', 'transfer'] as const).map((x) => (
+                  <label
+                    key={x}
+                    className="flex min-h-11 cursor-pointer items-center justify-center rounded-tombol border border-garis-2 bg-putih text-[15px] font-bold text-teks has-checked:border-emas has-checked:bg-emas-gradasi has-checked:text-hitam has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-emas-tua"
+                  >
+                    <input
+                      type="radio"
+                      name="pembayaran"
+                      value={x}
+                      checked={pembayaran === x}
+                      onChange={() => setPembayaran(x)}
+                      className="sr-only"
+                    />
+                    {x === 'tunai' ? 'Tunai' : 'Transfer'}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <IsianPanjang
+              id="catatan-nota"
+              label="Catatan (boleh kosong)"
+              rows={2}
+              maxLength={300}
+              value={catatan}
+              onChange={(e) => setCatatan(e.target.value)}
+            />
+          </div>
+        </details>
+      </div>
+
+      {/* ---------------- Pratinjau A4 (tablet/desktop) ---------------- */}
+      <aside
+        aria-label="Pratinjau nota A4"
+        className="hidden min-w-0 flex-col gap-3 tablet:sticky tablet:top-4 tablet:flex tablet:max-h-[calc(100dvh-2rem)] tablet:overflow-y-auto desktop:max-w-[700px]"
+      >
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[14px] font-extrabold text-teks-3">Pratinjau nota · A4</span>
+          <span className="text-[12px] text-teks-2">ikut berubah saat mengetik</span>
+        </div>
+        <div className="rounded-kartu bg-garis p-2.5 desktop:p-3.5">
+          <KertasA4
+            usaha={{
+              nama: usaha?.nama_usaha ?? 'REYOXA LOGAM',
+              alamat: usaha?.alamat ?? '',
+              wa: usaha?.no_wa ?? '',
+              logoUrl: usaha?.logo_url ?? null,
+              catatan: usaha?.catatan_nota ?? '',
+            }}
+            judul={jenis === 'beli' ? 'NOTA BELI' : 'NOTA JUAL'}
+            nomor={null}
+            waktu={new Date()}
+            pihak={{
+              label: jenis === 'beli' ? 'Penjual' : 'Pembeli',
+              nama: kepada?.nama ?? null,
+              detail: [kepada?.alamat, kepada?.no_hp].filter(Boolean).join(' · ') || null,
+            }}
+            pembayaran={pembayaran}
+            dicatatOleh={akun.nama}
+            baris={baris.map((r, i) => ({
+              nama: peta.get(r.barangId)?.nama ?? 'Logam',
+              kotor: r.kotor,
+              potongan: r.potongan,
+              bersih: nota.baris[i].bersih,
+              harga: r.harga,
+              jumlah: nota.baris[i].jumlah,
+            }))}
+            totalBerat={nota.totalBerat}
+            total={nota.total}
+          />
+        </div>
+        {langsung && (
+          <p className="m-0 rounded-[6px] bg-hijau-bg px-2.5 py-2 text-[13px] font-bold text-hijau tabular-nums">
+            Nota beli ke {penjual?.nama ?? 'penjual'}: {rupiah(nota.totalBeli)} · untung {rupiah(nota.untung ?? 0)}
+          </p>
+        )}
+        {pesanGalat}
+        <Tombol onClick={simpan} disabled={sibuk}>
+          {teksSimpan}
+        </Tombol>
+      </aside>
+
+      {/* ---------------- Bar bawah menempel (HP) ---------------- */}
+      <div
+        className="fixed inset-x-0 z-20 flex flex-col gap-2 border-t border-garis bg-putih px-4 py-2.5 tablet:hidden"
+        // Nav bawah = 68 px + garis atas 1 px
+        style={{ bottom: 'calc(var(--spacing-nav-bawah) + 1px + env(safe-area-inset-bottom))' }}
+      >
+        {pesanGalat}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate text-[12px] text-teks-2 tabular-nums">{ringkas}</span>
+            <span className="text-[20px] font-extrabold tabular-nums">{totalLabel}</span>
+          </div>
+          <Tombol onClick={simpan} disabled={sibuk} penuh={false} className="shrink-0">
+            {teksSimpan}
+          </Tombol>
+        </div>
+      </div>
+    </div>
   )
 }

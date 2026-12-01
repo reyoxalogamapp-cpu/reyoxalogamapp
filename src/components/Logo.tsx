@@ -8,7 +8,8 @@ import { usePengaturan } from '../hooks/queries/pengaturan'
 export const LOGO_BAWAAN = '/logo-reyoxa.png'
 
 interface Props {
-  ukuran: number
+  /** Piksel, atau ukuran CSS (mis. milimeter kertas di KertasA4) */
+  ukuran: number | string
   className?: string
   /** Isi `true` bila nama usaha sudah tertulis di sebelah logo, agar pembaca layar tidak membaca dua kali */
   hiasan?: boolean
@@ -23,8 +24,8 @@ export function Logo({ ukuran, className, hiasan = false, src }: Props) {
       src={src && !gagal ? src : LOGO_BAWAAN}
       onError={() => setGagal(true)}
       alt={hiasan ? '' : 'Logo Reyoxa Logam'}
-      width={ukuran}
-      height={ukuran}
+      width={typeof ukuran === 'number' ? ukuran : undefined}
+      height={typeof ukuran === 'number' ? ukuran : undefined}
       decoding="async"
       className={`shrink-0 object-contain ${className ?? ''}`}
       style={{ width: ukuran, height: ukuran }}

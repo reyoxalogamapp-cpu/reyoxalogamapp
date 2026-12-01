@@ -25,14 +25,39 @@ export function useCustomer() {
   })
 }
 
-/** Staff boleh menambah customer. */
+/** Staff boleh menambah customer. Mengembalikan customer baru (untuk langsung dipilih di nota). */
 export function useTambahCustomer() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (isi: IsiCustomer) => {
-      pastikanTersimpan(await supabase.from('customer').insert(isi).select('id'))
+    mutationFn: async (isi: IsiCustomer): Promise<Customer> => {
+      const hasil = await supabase.from('customer').insert(isi).select('*')
+      pastikanTersimpan(hasil)
+      return hasil.data![0]
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: KUNCI }),
+  })
+}
+
+/**
+ * Urutan "terakhir dipakai" untuk pemilih customer (SPEC 7.1): id customer dari nota
+ * terbaru ke lama. Customer yang belum pernah dipakai tidak ada di daftar ini.
+ */
+export function useCustomerTerakhir() {
+  return useQuery({
+    queryKey: ['customer-terakhir'],
+    queryFn: async (): Promise<number[]> => {
+      const { data, error } = await supabase
+        .from('nota')
+        .select('penjual_id, pembeli_id')
+        .order('tanggal', { ascending: false })
+        .limit(200)
+      if (error) throw error
+      const urut: number[] = []
+      for (const n of data) {
+        for (const id of [n.penjual_id, n.pembeli_id]) if (id != null && !urut.includes(id)) urut.push(id)
+      }
+      return urut
+    },
   })
 }
 

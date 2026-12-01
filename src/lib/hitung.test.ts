@@ -11,6 +11,7 @@ import {
   kaliKgHarga,
   setelahBeli,
   setelahJual,
+  terapkanNota,
   type BarisMasukan,
   type Stok,
 } from './hitung'
@@ -192,6 +193,34 @@ describe('hitungNota — aturan sama dengan simpan_nota', () => {
 
   it('jual seluruh stok mengeluarkan seluruh nilai', () => {
     expect(hppKeluar({ kg: 200, nilai: 24018641 }, 200)).toBe(24018641)
+  })
+})
+
+describe('terapkanNota — stok setelah baris nota (untuk kotak hasil)', () => {
+  const stok = new Map<number, Stok>([
+    [1, { kg: 245.5, nilai: 29460000 }],
+    [3, { kg: 1250, nilai: 31250000 }],
+  ])
+  const b = (barangId: number, kotor: number, potongan: number, harga: number): BarisMasukan => ({
+    barangId,
+    nama: barangId === 1 ? 'Tembaga' : 'Aluminium',
+    kotor,
+    potongan,
+    harga,
+  })
+
+  it('beli S2: Tembaga jadi 257,5 kg, Aluminium 1.279 kg', () => {
+    const s = terapkanNota('beli', [b(1, 12.5, 0.5, 122000), b(3, 30, 1, 25000)], stok)
+    expect(s.get(1)).toEqual({ kg: 257.5, nilai: 30924000 })
+    expect(s.get(3)!.kg).toBe(1279)
+    expect(stok.get(1)!.kg).toBe(245.5) // peta asli tidak berubah
+  })
+  it('jual: dua baris logam sama mengurangi berurutan; baris galat dilewati', () => {
+    const s = terapkanNota('jual', [b(1, 100, 0, 126000), b(1, 100, 0, 126000), b(1, 500, 0, 126000)], stok)
+    expect(s.get(1)!.kg).toBe(45.5)
+  })
+  it('langsung tidak mengubah stok', () => {
+    expect(terapkanNota('langsung', [{ ...b(1, 40, 0, 126000), hargaBeli: 120000 }], stok).get(1)).toEqual(stok.get(1))
   })
 })
 
