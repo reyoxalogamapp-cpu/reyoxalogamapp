@@ -4,6 +4,7 @@ import {
   batalJual,
   beratBersih,
   hitungAudit,
+  ringkasAudit,
   hitungNota,
   hitungRingkasan,
   hppKeluar,
@@ -237,5 +238,33 @@ describe('audit — kasus khusus', () => {
   })
   it('pembulatan negatif setengah menjauhi nol (−2,5 → −3)', () => {
     expect(hitungAudit({ kg: 2, nilai: 5 }, 1).nilaiSelisih).toBe(-3)
+  })
+})
+
+describe('ringkasAudit — layar Audit (S6)', () => {
+  // Stok sesudah S2 & S4: Tembaga 200,0 kg nilai 24.018.641; Aluminium 1.279 kg nilai 31.975.000
+  const tembaga = { stok: { kg: 200, nilai: 24018641 }, hpp: 120093.21 }
+  const alu = { stok: { kg: 1279, nilai: 31975000 }, hpp: 25000 }
+  it('total hanya dari logam yang ditimbang: −4,5 kg / −Rp 350.233', () => {
+    const r = ringkasAudit([
+      { ...tembaga, fisik: 197.5 },
+      { ...alu, fisik: 1277 },
+      { stok: { kg: 50, nilai: 1000000 }, hpp: 20000, fisik: null },
+    ])
+    expect(r.ditimbang).toBe(2)
+    expect(r.selisihKg).toBe(-4.5)
+    expect(r.nilaiSelisih).toBe(-350233)
+    expect(r.hasil[2]).toBeNull()
+    expect(r.hasil[0]?.selisihKg).toBe(-2.5)
+  })
+  it('belum ada yang ditimbang → 0', () => {
+    expect(ringkasAudit([{ ...tembaga, fisik: null }])).toMatchObject({ ditimbang: 0, selisihKg: 0, nilaiSelisih: 0 })
+  })
+  it('jumlah berat tanpa galat pecahan (0,1 + 0,2 = 0,3)', () => {
+    const r = ringkasAudit([
+      { stok: { kg: 10, nilai: 100000 }, hpp: 10000, fisik: 10.1 },
+      { stok: { kg: 10, nilai: 100000 }, hpp: 10000, fisik: 10.2 },
+    ])
+    expect(r.selisihKg).toBe(0.3)
   })
 })

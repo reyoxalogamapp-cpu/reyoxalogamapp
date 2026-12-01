@@ -14,6 +14,8 @@ type IkonLain =
   | 'orang'
   | 'pengguna'
   | 'keluar'
+  | 'kamera'
+  | 'tutup'
 
 /** Path ikon garis 24×24. Beranda/Nota/Audit/Buku/Laporan disalin dari mockup; sisanya gaya garis yang sama. */
 const PATH: Record<IkonNama | IkonLain, string[]> = {
@@ -45,6 +47,9 @@ const PATH: Record<IkonNama | IkonLain, string[]> = {
   ],
   pengguna: ['M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2', 'M8.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M17 11l2 2 4-4'],
   keluar: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'M16 17l5-5-5-5', 'M21 12H9'],
+  // Kamera disalin dari tombol Foto di papan Audit
+  kamera: ['M3 8h4l2-3h6l2 3h4v12H3z', 'M12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z'],
+  tutup: ['M18 6 6 18', 'M6 6l12 12'],
 }
 
 export type NamaIkon = keyof typeof PATH

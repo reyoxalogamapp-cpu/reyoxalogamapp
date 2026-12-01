@@ -40,6 +40,21 @@ export function angkaDuaDesimal(n: number): string {
   return tanda(n, fDua.format(Math.abs(n)))
 }
 
+/** Selisih bertanda: 2.5 → "+2,5"; -2.5 → "−2,5"; 0 → "0,0" */
+export function angkaKgBertanda(n: number): string {
+  return n > 0 ? '+' + angkaKg(n) : angkaKg(n)
+}
+
+/** Untung/selisih bertanda: 240000 → "+240.000"; -350233 → "−350.233" */
+export function angkaBertanda(n: number): string {
+  return n > 0 ? '+' + angka(n) : angka(n)
+}
+
+/** 240000 → "+Rp 240.000"; -350233 → "−Rp 350.233"; 0 → "Rp 0" */
+export function rupiahBertanda(n: number): string {
+  return n > 0 ? '+' + rupiah(n) : rupiah(n)
+}
+
 /** HPP rata-rata → "Rp 120.093,20/kg" (SPEC 4) */
 export function hppPerKg(n: number): string {
   return tanda(n, `Rp ${fDua.format(Math.abs(n))}/kg`)

@@ -119,6 +119,38 @@ export function hitungAudit(
   }
 }
 
+export interface BarisAudit {
+  stok: Stok
+  /** Hasil timbang (kg). null = tidak ditimbang, tidak dikirim ke simpan_audit. */
+  fisik: number | null
+  /** barang.hpp, dipakai bila stok sistem 0 */
+  hpp: number
+}
+
+/**
+ * Ringkasan layar Audit: hasil per baris dan total selisih (kg & Rp) untuk baris yang
+ * ditimbang saja. Sama dengan audit.total_selisih_kg / total_selisih_rp dari simpan_audit.
+ */
+export function ringkasAudit(baris: BarisAudit[]): {
+  hasil: (ReturnType<typeof hitungAudit> | null)[]
+  ditimbang: number
+  selisihKg: number
+  nilaiSelisih: number
+} {
+  let kg10 = 0n
+  let rp = 0
+  let ditimbang = 0
+  const hasil = baris.map((b) => {
+    if (b.fisik == null) return null
+    const h = hitungAudit(b.stok, b.fisik, b.hpp)
+    ditimbang++
+    kg10 += persepuluh(h.selisihKg)
+    rp += h.nilaiSelisih
+    return h
+  })
+  return { hasil, ditimbang, selisihKg: keKg(kg10), nilaiSelisih: rp }
+}
+
 // ---------------------------------------------------------------- nota
 
 export interface BarisMasukan {

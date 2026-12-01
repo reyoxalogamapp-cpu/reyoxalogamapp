@@ -76,3 +76,72 @@ export function tanggalJamPendek(waktu: string | Date): string {
 export function hariIniJakarta(d: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: ZONA_WAKTU }).format(d)
 }
+
+/** "2026-11-29" → "Minggu, 29 Nov 2026" (kolom date dari database). */
+export function tanggalPendekDari(isoTanggal: string): string {
+  return pendek.format(new Date(isoTanggal + 'T12:00:00Z'))
+}
+
+const hariBulan = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: ZONA_WAKTU })
+
+/** Waktu (timestamptz) → "29 Nov" (jam Jakarta), mis. daftar untung transaksi langsung. */
+export function tanggalHariBulan(waktu: string | Date): string {
+  return hariBulan.format(new Date(waktu))
+}
+
+const fJam = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: ZONA_WAKTU })
+
+/** Waktu (timestamptz) → "14.52" (jam Jakarta). */
+export function jam(waktu: string | Date): string {
+  const b = Object.fromEntries(fJam.formatToParts(new Date(waktu)).map((p) => [p.type, p.value]))
+  return `${b.hour}.${b.minute}`
+}
+
+// ---------------------------------------------------------------- bulan ("YYYY-MM")
+
+/** Bulan berjalan di Jakarta: "2026-12". */
+export function bulanIni(d: Date = new Date()): string {
+  return hariIniJakarta(d).slice(0, 7)
+}
+
+/** Geser bulan: ("2026-12", 1) → "2027-01"; ("2027-01", -1) → "2026-12". */
+export function geserBulan(bulan: string, n: number): string {
+  const [y, m] = bulan.split('-').map(Number)
+  const t = y * 12 + (m - 1) + n
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`
+}
+
+const fBulan = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const fBulanSaja = new Intl.DateTimeFormat('id-ID', { month: 'long', timeZone: 'UTC' })
+
+/** "2026-11" → "November 2026" */
+export function namaBulan(bulan: string): string {
+  return fBulan.format(new Date(`${bulan}-15T00:00:00Z`))
+}
+
+/** "2026-11" → "November" */
+export function namaBulanSaja(bulan: string): string {
+  return fBulanSaja.format(new Date(`${bulan}-15T00:00:00Z`))
+}
+
+/**
+ * Batas satu bulan menurut jam Jakarta, untuk filter query:
+ * `awal`/`akhir` untuk kolom timestamptz (akhir tidak termasuk),
+ * `tglAwal`/`tglAkhir` untuk kolom date (akhir tidak termasuk).
+ */
+export function rentangBulan(bulan: string): { awal: string; akhir: string; tglAwal: string; tglAkhir: string } {
+  const depan = geserBulan(bulan, 1)
+  return {
+    awal: `${bulan}-01T00:00:00+07:00`,
+    akhir: `${depan}-01T00:00:00+07:00`,
+    tglAwal: `${bulan}-01`,
+    tglAkhir: `${depan}-01`,
+  }
+}
+
+/** Geser tanggal "YYYY-MM-DD": ("2026-11-30", 1) → "2026-12-01". */
+export function geserHari(tanggal: string, n: number): string {
+  const d = new Date(`${tanggal}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}

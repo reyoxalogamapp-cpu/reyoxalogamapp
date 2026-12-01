@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { angka, angkaDuaDesimal, angkaKg, bulatKg, hppPerKg, kg, parseKg, parseRp, rupiah } from './format'
+import {
+  angka,
+  angkaBertanda,
+  angkaDuaDesimal,
+  angkaKg,
+  angkaKgBertanda,
+  bulatKg,
+  hppPerKg,
+  kg,
+  parseKg,
+  parseRp,
+  rupiah,
+  rupiahBertanda,
+} from './format'
 
 describe('tampilan angka (AGENTS.md: "Rp 1.464.000" dan "12,5 kg")', () => {
   it('rupiah', () => {
@@ -57,5 +70,17 @@ describe('parseKg', () => {
     expect(parseKg('abc')).toBeNull()
     expect(parseKg('1,2,3')).toBeNull()
     expect(parseKg('-5')).toBeNull()
+  })
+})
+
+describe('angka bertanda (selisih audit, untung langsung)', () => {
+  it('plus, minus, dan nol', () => {
+    expect(angkaKgBertanda(2.5)).toBe('+2,5')
+    expect(angkaKgBertanda(-4.5)).toBe('−4,5')
+    expect(angkaKgBertanda(0)).toBe('0,0')
+    expect(rupiahBertanda(-350233)).toBe('−Rp 350.233')
+    expect(rupiahBertanda(240000)).toBe('+Rp 240.000')
+    expect(rupiahBertanda(0)).toBe('Rp 0')
+    expect(angkaBertanda(240000)).toBe('+240.000')
   })
 })

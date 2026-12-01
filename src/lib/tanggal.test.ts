@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { hariIniJakarta, tanggalJamNota, tanggalJamPendek, tanggalPanjangDari } from './tanggal'
+import {
+  bulanIni,
+  geserBulan,
+  geserHari,
+  hariIniJakarta,
+  jam,
+  namaBulan,
+  namaBulanSaja,
+  rentangBulan,
+  tanggalHariBulan,
+  tanggalJamNota,
+  tanggalJamPendek,
+  tanggalPanjangDari,
+  tanggalPendekDari,
+} from './tanggal'
 
 describe('tanggal (Asia/Jakarta)', () => {
   it('kolom date dari database tidak bergeser hari', () => {
@@ -17,5 +31,38 @@ describe('tanggal (Asia/Jakarta)', () => {
     // 30 Nov 2026 pukul 18.30 UTC = 1 Des 2026 pukul 01.30 WIB
     expect(hariIniJakarta(new Date('2026-11-30T18:30:00Z'))).toBe('2026-12-01')
     expect(hariIniJakarta(new Date('2026-11-30T16:59:00Z'))).toBe('2026-11-30')
+  })
+})
+
+describe('bulan & tanggal pendek (Audit, Laporan)', () => {
+  it('bulan berjalan menurut jam Jakarta', () => {
+    expect(bulanIni(new Date('2026-11-30T17:30:00Z'))).toBe('2026-12')
+    expect(bulanIni(new Date('2026-11-30T16:30:00Z'))).toBe('2026-11')
+  })
+  it('geser bulan melewati tahun', () => {
+    expect(geserBulan('2026-12', 1)).toBe('2027-01')
+    expect(geserBulan('2027-01', -1)).toBe('2026-12')
+    expect(geserBulan('2026-11', -13)).toBe('2025-10')
+  })
+  it('nama bulan', () => {
+    expect(namaBulan('2026-11')).toBe('November 2026')
+    expect(namaBulanSaja('2027-01')).toBe('Januari')
+  })
+  it('rentang bulan untuk query (akhir tidak termasuk)', () => {
+    expect(rentangBulan('2026-12')).toEqual({
+      awal: '2026-12-01T00:00:00+07:00',
+      akhir: '2027-01-01T00:00:00+07:00',
+      tglAwal: '2026-12-01',
+      tglAkhir: '2027-01-01',
+    })
+  })
+  it('geser hari', () => {
+    expect(geserHari('2026-11-30', 1)).toBe('2026-12-01')
+    expect(geserHari('2026-03-01', -1)).toBe('2026-02-28')
+  })
+  it('tanggal pendek, hari-bulan, dan jam (Jakarta)', () => {
+    expect(tanggalPendekDari('2026-11-29')).toBe('Minggu, 29 Nov 2026')
+    expect(tanggalHariBulan('2026-11-28T18:00:00Z')).toBe('29 Nov')
+    expect(jam('2026-12-01T07:52:00Z')).toBe('14.52')
   })
 })
