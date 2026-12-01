@@ -114,3 +114,45 @@ export function useHapusKasLain() {
     onSettled: () => segarkanKas(qc),
   })
 }
+
+export interface StokLogam {
+  barangId: number
+  nama: string
+  warna: string
+  kg: number
+  nilai: number
+}
+
+/**
+ * Stok & nilai per logam di akhir bulan (Laporan owner). Bulan berjalan = stok sekarang;
+ * bulan lalu = sisa baris buku stok terakhir sebelum bulan berikutnya.
+ * Logam nonaktif yang stoknya kosong tidak ditampilkan.
+ */
+export function useStokAkhir(bulan: string, bulanBerjalan: boolean) {
+  return useQuery({
+    queryKey: ['buku', 'stok-akhir', bulan, bulanBerjalan],
+    queryFn: async (): Promise<StokLogam[]> => {
+      const barang = await supabase.from('barang').select('id, nama, warna, aktif, stok_kg, nilai_stok').order('urutan').order('id')
+      if (barang.error) throw barang.error
+      let daftar = barang.data.map((b) => ({ barangId: b.id, nama: b.nama, warna: b.warna, aktif: b.aktif, kg: b.stok_kg, nilai: b.nilai_stok }))
+      if (!bulanBerjalan) {
+        const akhir = rentangBulan(bulan).akhir
+        daftar = await Promise.all(
+          daftar.map(async (b) => {
+            const { data, error } = await supabase
+              .from('mutasi_stok')
+              .select('sisa_kg, sisa_nilai')
+              .eq('barang_id', b.barangId)
+              .lt('tanggal', akhir)
+              .order('id', { ascending: false })
+              .limit(1)
+              .maybeSingle()
+            if (error) throw error
+            return { ...b, kg: data?.sisa_kg ?? 0, nilai: data?.sisa_nilai ?? 0 }
+          }),
+        )
+      }
+      return daftar.filter((b) => b.aktif || b.kg !== 0).map(({ aktif: _, ...b }) => b)
+    },
+  })
+}

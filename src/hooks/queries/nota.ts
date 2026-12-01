@@ -1,6 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { JenisNota } from '../../lib/hitung'
+import { PILIH_NOTA_RINGKAS, type NotaRingkas } from '../../lib/notaRingkas'
 import { supabase } from '../../lib/supabase'
+import { hariIniJakarta } from '../../lib/tanggal'
 import type { Json } from '../../types/database'
 
 export interface IsiSimpanNota {
@@ -114,10 +116,7 @@ export function useDaftarNota(f: FilterNota) {
 
       let q = supabase
         .from('nota')
-        .select(
-          'id, nomor, jenis, tanggal, total, total_beli, untung, total_berat, status, penjual:customer!nota_penjual_id_fkey(nama), pembeli:customer!nota_pembeli_id_fkey(nama), nota_item(barang(nama))',
-          { count: 'exact' },
-        )
+        .select(PILIH_NOTA_RINGKAS, { count: 'exact' })
       if (f.jenis) q = q.eq('jenis', f.jenis)
       if (f.dari) q = q.gte('tanggal', awalHari(f.dari))
       if (f.sampai) q = q.lt('tanggal', awalHari(besoknya(f.sampai)))
@@ -133,6 +132,48 @@ export function useDaftarNota(f: FilterNota) {
         .range(dari, dari + PER_HALAMAN - 1)
       if (error) throw error
       return { baris: data, jumlah: count ?? 0, halaman: pageParam }
+    },
+  })
+}
+
+/** Beli & jual hari ini (Beranda): jumlah Rp dan kg dari nota aktif sejak 00.00 WIB. */
+export function useNotaHariIni() {
+  const hariIni = hariIniJakarta()
+  return useQuery({
+    queryKey: ['nota', 'hari-ini', hariIni],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('nota')
+        .select('jenis, total, total_berat')
+        .eq('status', 'aktif')
+        .in('jenis', ['beli', 'jual'])
+        .gte('tanggal', awalHari(hariIni))
+        .lt('tanggal', awalHari(besoknya(hariIni)))
+      if (error) throw error
+      const jumlah = (j: string) =>
+        data
+          .filter((n) => n.jenis === j)
+          .reduce((s, n) => ({ rp: s.rp + n.total, kg10: s.kg10 + Math.round(n.total_berat * 10) }), { rp: 0, kg10: 0 })
+      const beli = jumlah('beli')
+      const jual = jumlah('jual')
+      return { beli: { rp: beli.rp, kg: beli.kg10 / 10 }, jual: { rp: jual.rp, kg: jual.kg10 / 10 } }
+    },
+  })
+}
+
+/** Nota terakhir (Beranda): 5 terbaru, termasuk yang dibatalkan. */
+export function useNotaTerakhir(jumlah = 5) {
+  return useQuery({
+    queryKey: ['nota', 'terakhir', jumlah],
+    queryFn: async (): Promise<NotaRingkas[]> => {
+      const { data, error } = await supabase
+        .from('nota')
+        .select(PILIH_NOTA_RINGKAS)
+        .order('tanggal', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(jumlah)
+      if (error) throw error
+      return data as NotaRingkas[]
     },
   })
 }

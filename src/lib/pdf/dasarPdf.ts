@@ -4,10 +4,12 @@
  * Dipakai notaPdf (nota) dan bukuPdf (buku besar & neraca); keduanya dimuat dinamis.
  */
 import { jsPDF } from 'jspdf'
+import type { CellInput } from 'jspdf-autotable'
 import fontBold from '../../assets/fonts/PlusJakartaSans-Bold.ttf?url'
 import fontExtraBold from '../../assets/fonts/PlusJakartaSans-ExtraBold.ttf?url'
 import fontItalic from '../../assets/fonts/PlusJakartaSans-Italic.ttf?url'
 import fontRegular from '../../assets/fonts/PlusJakartaSans-Regular.ttf?url'
+import { tanggalJamNota } from '../tanggal'
 import { tanpaContoh } from '../teks'
 
 export interface DataUsaha {
@@ -181,4 +183,56 @@ export function yAkhirTabel(k: Kanvas): number {
 export function keFile(k: Kanvas, judul: string, namaFile: string): File {
   k.doc.setProperties({ title: judul, creator: 'Reyoxa Logam' })
   return new File([k.doc.output('blob')], namaFile, { type: 'application/pdf' })
+}
+
+/** Ruang bawah yang dibiarkan kosong untuk footer */
+export const BATAS_BAWAH = M + 6
+
+/** Kop kanan untuk laporan (SPEC 9): judul 16 pt emas tua, periode, dan waktu cetak. */
+export function judulKanan(k: Kanvas, judul: string, periode: string) {
+  const { doc, huruf } = k
+  huruf(16, 'xb', EMAS_TUA)
+  doc.text(judul, KANAN, M + 9, { align: 'right' })
+  huruf(11, 'bold')
+  doc.text(periode.toUpperCase(), KANAN, M + 16, { align: 'right' })
+  huruf(9, 'normal', ABU)
+  doc.text(`Dicetak ${tanggalJamNota(new Date())}`, KANAN, M + 21.5, { align: 'right' })
+}
+
+export interface OpsiSel {
+  tebal?: boolean
+  warna?: RGB
+  kanan?: boolean
+  latar?: RGB
+}
+
+/**
+ * Gaya tabel laporan (kepala hitam teks putih, garis baris #C9C4BA, SPEC 9) dan pembuat sel.
+ * Dipakai bersama autotable: `autoTable(doc, { ...gaya, head, body })`.
+ */
+export function alatTabel(k: Kanvas) {
+  const sel = (teks: string, opsi: OpsiSel = {}): CellInput => ({
+    content: teks,
+    styles: {
+      ...(opsi.tebal ? { font: k.tebal, fontStyle: k.gayaTebal } : {}),
+      ...(opsi.warna ? { textColor: opsi.warna } : {}),
+      ...(opsi.kanan ? { halign: 'right' as const } : {}),
+      ...(opsi.latar ? { fillColor: opsi.latar } : {}),
+    },
+  })
+  const gaya = {
+    theme: 'plain' as const,
+    styles: {
+      font: k.biasa,
+      fontSize: 9.5,
+      textColor: TEKS,
+      cellPadding: { top: 2.2, bottom: 2.2, left: 2.4, right: 2.4 },
+      lineColor: GARIS_TABEL,
+      valign: 'middle' as const,
+    },
+    headStyles: { fillColor: HITAM, textColor: PUTIH, font: k.biasa, fontStyle: 'bold' as const, fontSize: 9.5, lineWidth: 0 },
+    bodyStyles: { lineWidth: { bottom: 0.3 } },
+    margin: { left: M, right: M, top: M, bottom: BATAS_BAWAH },
+  }
+  return { sel, gaya }
 }

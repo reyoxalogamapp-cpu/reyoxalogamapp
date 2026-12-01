@@ -4,7 +4,7 @@
  * Kas bulan ini, Neraca, rumus laba, ringkasan stok, dan buku stok per logam.
  * Dimuat dinamis (seperti notaPdf).
  */
-import { autoTable, type CellInput, type RowInput } from 'jspdf-autotable'
+import { autoTable, type RowInput } from 'jspdf-autotable'
 import {
   barisKas,
   barisNeraca,
@@ -18,24 +18,22 @@ import {
 } from '../buku'
 import { angka, angkaKg } from '../format'
 import { hppRata } from '../hitung'
-import { tanggalHariBulan, tanggalJamNota, tanggalPanjangDari } from '../tanggal'
+import { tanggalHariBulan, tanggalPanjangDari } from '../tanggal'
 import {
   ABU,
-  EMAS_TUA,
-  GARIS_TABEL,
+  BATAS_BAWAH,
   HIJAU,
-  HITAM,
   ISI,
-  KANAN,
   LATAR,
   M,
   MERAH,
-  PUTIH,
   TEKS,
   TINGGI,
   Y_GARIS_KOP,
+  alatTabel,
   gambarFooter,
   gambarKop,
+  judulKanan,
   keFile,
   mulaiPdf,
   yAkhirTabel,
@@ -55,8 +53,6 @@ export interface DokumenBuku {
   namaFile: string
 }
 
-const BATAS_BAWAH = M + 6 // ruang footer
-
 function rgbDariHex(hex: string): RGB {
   const h = /^#?([0-9a-f]{6})$/i.exec(hex.trim())?.[1]
   if (!h) return ABU
@@ -65,39 +61,12 @@ function rgbDariHex(hex: string): RGB {
 
 export async function buatPdfBuku(dok: DokumenBuku, usaha: DataUsaha): Promise<File> {
   const k = await mulaiPdf(usaha)
-  const { doc, huruf, biasa, tebal, gayaTebal } = k
-  const sel = (teks: string, opsi: { tebal?: boolean; warna?: RGB; kanan?: boolean; latar?: RGB } = {}): CellInput => ({
-    content: teks,
-    styles: {
-      ...(opsi.tebal ? { font: tebal, fontStyle: gayaTebal } : {}),
-      ...(opsi.warna ? { textColor: opsi.warna } : {}),
-      ...(opsi.kanan ? { halign: 'right' as const } : {}),
-      ...(opsi.latar ? { fillColor: opsi.latar } : {}),
-    },
-  })
-  const gayaTabel = {
-    theme: 'plain' as const,
-    styles: {
-      font: biasa,
-      fontSize: 9.5,
-      textColor: TEKS,
-      cellPadding: { top: 2.2, bottom: 2.2, left: 2.4, right: 2.4 },
-      lineColor: GARIS_TABEL,
-      valign: 'middle' as const,
-    },
-    headStyles: { fillColor: HITAM, textColor: PUTIH, font: biasa, fontStyle: 'bold' as const, fontSize: 9.5, lineWidth: 0 },
-    bodyStyles: { lineWidth: { bottom: 0.3 } },
-    margin: { left: M, right: M, top: M, bottom: BATAS_BAWAH },
-  }
+  const { doc, huruf, biasa } = k
+  const { sel, gaya: gayaTabel } = alatTabel(k)
 
   // ---------- Kop ----------
   gambarKop(k, usaha)
-  huruf(16, 'xb', EMAS_TUA)
-  doc.text('BUKU BESAR & NERACA', KANAN, M + 9, { align: 'right' })
-  huruf(11, 'bold')
-  doc.text(dok.namaBulan.toUpperCase(), KANAN, M + 16, { align: 'right' })
-  huruf(9, 'normal', ABU)
-  doc.text(`Dicetak ${tanggalJamNota(new Date())}`, KANAN, M + 21.5, { align: 'right' })
+  judulKanan(k, 'BUKU BESAR & NERACA', dok.namaBulan)
 
   // ---------- Kas & neraca berdampingan ----------
   const r = dok.ringkasan

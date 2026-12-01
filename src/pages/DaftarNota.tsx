@@ -13,6 +13,7 @@ import { angkaKg, rupiah } from '../lib/format'
 import { pesanGalatMuat } from '../lib/galatData'
 import type { JenisNota } from '../lib/hitung'
 import { tanggalJamPendek } from '../lib/tanggal'
+import { NAMA_JENIS, namaCustomer, namaLogam, type NotaRingkas } from '../lib/notaRingkas'
 
 const CHIP: { nilai: JenisNota | null; teks: string }[] = [
   { nilai: null, teks: 'Semua' },
@@ -20,31 +21,7 @@ const CHIP: { nilai: JenisNota | null; teks: string }[] = [
   { nilai: 'jual', teks: 'Jual' },
   { nilai: 'langsung', teks: 'Langsung' },
 ]
-const NAMA_JENIS: Record<JenisNota, string> = { beli: 'Beli', jual: 'Jual', langsung: 'Langsung' }
 const TANGGAL_VALID = /^\d{4}-\d{2}-\d{2}$/
-
-type BarisNota = {
-  id: number
-  nomor: string
-  jenis: string
-  tanggal: string
-  total: number
-  total_beli: number
-  untung: number
-  total_berat: number
-  status: string
-  penjual: { nama: string } | null
-  pembeli: { nama: string } | null
-  nota_item: { barang: { nama: string } | null }[]
-}
-
-function namaCustomer(n: BarisNota): string {
-  if (n.jenis === 'langsung') return `${n.penjual?.nama ?? '—'} → ${n.pembeli?.nama ?? '—'}`
-  return (n.jenis === 'beli' ? n.penjual?.nama : n.pembeli?.nama) ?? '—'
-}
-function namaLogam(n: BarisNota): string {
-  return [...new Set(n.nota_item.map((i) => i.barang?.nama).filter(Boolean))].join(', ')
-}
 
 /**
  * /nota — Daftar nota (SPEC 7): filter jenis (chip), rentang tanggal, cari nomor/customer;
@@ -78,7 +55,7 @@ export default function DaftarNota() {
   })
 
   const daftar = useDaftarNota(filter)
-  const semua = (daftar.data?.pages.flatMap((h) => h.baris) ?? []) as BarisNota[]
+  const semua = (daftar.data?.pages.flatMap((h) => h.baris) ?? []) as NotaRingkas[]
   const jumlah = daftar.data?.pages[0]?.jumlah ?? 0
   const adaFilter = !!(filter.jenis || filter.dari || filter.sampai || filter.cari)
 

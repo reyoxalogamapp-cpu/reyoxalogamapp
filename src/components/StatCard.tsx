@@ -8,10 +8,12 @@ interface Props {
   gelap?: boolean
   /** Warna angka di kartu terang */
   nada?: 'merah' | 'hijau'
+  /** 'sedang' = angka 17 px untuk kartu 2 kolom di HP (papan Laporan) */
+  ukuran?: 'besar' | 'sedang'
 }
 
 /** Kartu angka ringkasan (SPEC 8.4 `StatCard`). */
-export function StatCard({ label, nilai, keterangan, gelap = false, nada }: Props) {
+export function StatCard({ label, nilai, keterangan, gelap = false, nada, ukuran = 'besar' }: Props) {
   if (gelap)
     return (
       <div className="flex min-w-0 flex-col rounded-tombol bg-hitam-2 px-3 py-2.5">
@@ -24,7 +26,9 @@ export function StatCard({ label, nilai, keterangan, gelap = false, nada }: Prop
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-kartu border border-garis bg-putih px-4 py-3.5 shadow-tipis">
       <span className="text-[13px] font-semibold text-teks-2">{label}</span>
-      <span className={`truncate text-[24px] leading-tight font-extrabold tabular-nums desktop:text-[26px] ${warna}`}>{nilai}</span>
+      <span
+        className={`truncate leading-tight font-extrabold tabular-nums ${ukuran === 'sedang' ? 'text-[17px] tablet:text-[20px]' : 'text-[24px] desktop:text-[26px]'} ${warna}`}
+      >{nilai}</span>
       {keterangan && <span className="text-[12px] text-teks-2">{keterangan}</span>}
     </div>
   )

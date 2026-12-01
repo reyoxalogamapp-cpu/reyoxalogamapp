@@ -145,3 +145,10 @@ export function geserHari(tanggal: string, n: number): string {
   d.setUTCDate(d.getUTCDate() + n)
   return d.toISOString().slice(0, 10)
 }
+
+const fBulanPendek = new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+/** "2026-11" → "Nov 2026" */
+export function namaBulanPendek(bulan: string): string {
+  return fBulanPendek.format(new Date(`${bulan}-15T00:00:00Z`))
+}

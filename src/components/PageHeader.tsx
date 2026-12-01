@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { tanggalPanjang, tanggalPendek } from '../lib/tanggal'
 import { Ikon } from './Ikon'
-import { LogoUsaha } from './Logo'
 
 interface Props {
   judul: string
@@ -10,8 +9,6 @@ interface Props {
   sub?: string
   /** Tujuan tombol kembali di HP. Kosongkan untuk Beranda. */
   kembali?: string
-  /** Header Beranda HP: logo + "Reyoxa Logam" + tanggal (mockup papan Main). */
-  beranda?: boolean
   /** Ikon/penanda di kanan judul (mis. centang hijau "Nota Tersimpan") */
   aksi?: ReactNode
 }
@@ -21,10 +18,10 @@ interface Props {
  * - HP: header hitam dengan garis emas 3 px (SPEC 8.3).
  * - Tablet/desktop: judul di atas latar terang (logo sudah ada di rail/sidebar).
  */
-export function PageHeader({ judul, sub, kembali, beranda = false, aksi }: Props) {
+export function PageHeader({ judul, sub, kembali, aksi }: Props) {
   return (
     <>
-      {beranda ? <HeaderBerandaHp /> : <HeaderHp judul={judul} sub={sub ?? tanggalPendek()} kembali={kembali} aksi={aksi} />}
+      <HeaderHp judul={judul} sub={sub ?? tanggalPendek()} kembali={kembali} aksi={aksi} />
 
       <header className="hidden items-center justify-between gap-4 px-5 pt-[18px] tablet:flex desktop:px-9 desktop:pt-7">
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -34,27 +31,6 @@ export function PageHeader({ judul, sub, kembali, beranda = false, aksi }: Props
         {aksi}
       </header>
     </>
-  )
-}
-
-function HeaderBerandaHp() {
-  return (
-    <header className="area-gelap border-b-[3px] border-emas-garis bg-hitam px-5 pt-[26px] pb-5 tablet:hidden">
-      <div className="flex items-center gap-3">
-        <LogoUsaha ukuran={52} hiasan />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h1 className="m-0 text-[16px] font-extrabold text-putih">Reyoxa Logam</h1>
-          <span className="text-[12px] text-krem-garis">{tanggalPendek()}</span>
-        </div>
-        <Link
-          to="/pengaturan"
-          aria-label="Pengaturan"
-          className="flex size-11 shrink-0 items-center justify-center rounded-tombol text-krem-garis"
-        >
-          <Ikon nama="pengaturan" />
-        </Link>
-      </div>
-    </header>
   )
 }
 

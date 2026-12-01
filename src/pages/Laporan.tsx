@@ -1,30 +1,274 @@
-import { useState } from 'react'
-import { EmptyState } from '../components/EmptyState'
-import { IsiHalaman } from '../components/IsiHalaman'
-import { MonthPicker } from '../components/MonthPicker'
-import { PageHeader } from '../components/PageHeader'
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { DataTerisi } from '../components/DataTerisi'
+import { Ikon } from '../components/Ikon'
+import { usePesan } from '../components/Pesan'
 import { RiwayatFoto } from '../components/RiwayatFoto'
-import { bulanIni } from '../lib/tanggal'
+import { StatCard } from '../components/StatCard'
+import { TitikLogam } from '../components/TitikLogam'
+import { Tombol } from '../components/Tombol'
+import { useRingkasanBulan, useStokAkhir } from '../hooks/queries/buku'
+import { usePengaturan } from '../hooks/queries/pengaturan'
+import { teksRumusLaba, type RingkasanBulan } from '../lib/buku'
+import { angka, angkaKg, angkaKgBertanda, kg, rupiah, rupiahBertanda } from '../lib/format'
+import { daftarBulan, labelNilaiStok, namaFileLaporan } from '../lib/laporan'
+import { kirimPdf, unduhFile } from '../lib/pdf/bagikan'
+import type { DataUsaha } from '../lib/pdf/dasarPdf'
+import { bulanIni, namaBulan, namaBulanPendek, tanggalPanjang } from '../lib/tanggal'
+
+const POLA_BULAN = /^\d{4}-(0[1-9]|1[0-2])$/
 
 /**
- * /laporan — Laporan owner (SPEC 7.4).
- * Fase 7: pemilih bulan + riwayat foto stok. Kartu angka, tabel stok, dan PDF dibuat di Fase 9.
+ * /laporan — Laporan owner (SPEC 7.4, papan Laporan). Semua angka dari `ringkasan_bulan`.
+ * Kartu utama "Untung penjualan" (SPEC 4), kartu pembelian/penjualan/nilai stok/selisih audit,
+ * untung langsung, laba, stok per logam, riwayat foto, Simpan PDF & Kirim WhatsApp.
  */
 export default function Laporan() {
-  const [bulan, setBulan] = useState(bulanIni)
+  const [param, setParam] = useSearchParams()
+  const pengaturan = usePengaturan()
+  const kini = bulanIni()
+  const bulanMulai = pengaturan.data?.tanggal_mulai?.slice(0, 7)
+  const p = param.get('bulan') ?? ''
+  let bulan = POLA_BULAN.test(p) && p <= kini ? p : kini
+  if (bulanMulai && bulan < bulanMulai) bulan = bulanMulai
+  const berjalan = bulan === kini
+  const pilihanBulan = daftarBulan(bulanMulai, kini)
+
+  const ringkasan = useRingkasanBulan(bulan)
+  const stok = useStokAkhir(bulan, berjalan)
+  const r = ringkasan.data
+  const [sibuk, setSibuk] = useState<'unduh' | 'kirim' | null>(null)
+  const pesan = usePesan()
+
+  useEffect(() => {
+    void import('../lib/pdf/laporanPdf').then((m) => m.siapkanPdf())
+  }, [])
+
+  const pilihBulan = (gelap: boolean) => (
+    <div className="relative shrink-0">
+      <label htmlFor={gelap ? 'bulan-laporan-hp' : 'bulan-laporan'} className="sr-only">
+        Bulan laporan
+      </label>
+      <select
+        id={gelap ? 'bulan-laporan-hp' : 'bulan-laporan'}
+        value={bulan}
+        onChange={(e) => setParam(e.target.value === kini ? {} : { bulan: e.target.value }, { replace: true })}
+        className={`h-11 cursor-pointer appearance-none rounded-full pr-9 pl-4 font-sans text-[14px] font-semibold ${
+          gelap ? 'border-0 bg-hitam-2 text-putih' : 'border border-garis-2 bg-putih text-teks'
+        }`}
+      >
+        {pilihanBulan.map((b) => (
+          <option key={b} value={b}>
+            {namaBulanPendek(b)}
+          </option>
+        ))}
+      </select>
+      <Ikon nama="turun" ukuran={16} tebal={2.2} className={`pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 ${gelap ? 'text-putih' : 'text-teks'}`} />
+    </div>
+  )
+
+  const untungPenjualan = (
+    <>
+      <span className="text-[13px] text-krem-garis">Untung penjualan</span>
+      <span className="text-[30px] leading-tight font-extrabold text-putih tabular-nums desktop:text-[34px]">
+        {r ? rupiah(r.untung_penjualan) : '…'}
+      </span>
+      <span className="text-[12px] text-krem-garis">penjualan − modal (HPP) barang terjual</span>
+    </>
+  )
+
+  async function buatPdf(): Promise<File> {
+    if (!r || !stok.data) throw new Error('Data belum siap')
+    const s = pengaturan.data
+    const usaha: DataUsaha = {
+      nama: s?.nama_usaha ?? 'REYOXA LOGAM',
+      alamat: s?.alamat ?? '',
+      wa: s?.no_wa ?? '',
+      logoUrl: s?.logo_url ?? null,
+      catatan: '',
+    }
+    const m = await import('../lib/pdf/laporanPdf')
+    return m.buatPdfLaporan(
+      { namaBulan: namaBulan(bulan), bulanBerjalan: berjalan, ringkasan: r, stok: stok.data, namaFile: namaFileLaporan(namaBulan(bulan)) },
+      usaha,
+    )
+  }
+  async function simpanPdf() {
+    pesan.atur(null)
+    setSibuk('unduh')
+    try {
+      const file = await buatPdf()
+      unduhFile(file)
+      pesan.sukses(`${file.name} tersimpan di folder Unduhan.`)
+    } catch {
+      pesan.galat('PDF gagal dibuat. Periksa internet lalu coba lagi.')
+    } finally {
+      setSibuk(null)
+    }
+  }
+  async function kirim() {
+    pesan.atur(null)
+    setSibuk('kirim')
+    try {
+      const h = await kirimPdf(buatPdf, `Laporan owner ${namaBulan(bulan)} dari Reyoxa Logam`)
+      if (h.cara === 'unduh') pesan.sukses(`${h.nama} sudah diunduh. Lampirkan file itu di WhatsApp yang terbuka.`)
+    } catch {
+      pesan.galat('PDF gagal dibuat. Periksa internet lalu coba lagi.')
+    } finally {
+      setSibuk(null)
+    }
+  }
+  const siapPdf = ringkasan.isSuccess && stok.isSuccess
+
   return (
     <>
-      <PageHeader judul="Laporan Owner" kembali="/" />
-      <IsiHalaman>
-        <MonthPicker nilai={bulan} onUbah={setBulan} className="tablet:max-w-sm" />
-        <div className="flex flex-col gap-3 desktop:grid desktop:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] desktop:items-start desktop:gap-[18px]">
-          <EmptyState
-            judul="Angka laporan belum dibuat"
-            keterangan="Dibuat pada Fase 9: untung penjualan, pembelian, penjualan, nilai stok, selisih audit, dan laba bulan ini."
-          />
-          <RiwayatFoto bulan={bulan} />
+      {/* HP: header hitam, pilihan bulan, dan untung penjualan (papan Laporan) */}
+      <header className="area-gelap border-b-[3px] border-emas-garis bg-hitam px-4 pt-[22px] pb-[18px] tablet:hidden">
+        <div className="flex items-center gap-2">
+          <Link to="/" aria-label="Kembali" className="flex size-11 shrink-0 items-center justify-center rounded-tombol text-putih">
+            <Ikon nama="kembali" tebal={2} />
+          </Link>
+          <h1 className="m-0 min-w-0 flex-1 truncate text-[20px] font-extrabold text-putih">Laporan Owner</h1>
+          {pilihBulan(true)}
         </div>
-      </IsiHalaman>
+        <div className="mt-3.5 flex flex-col gap-0.5 px-1">{untungPenjualan}</div>
+      </header>
+
+      {/* Tablet/desktop */}
+      <header className="hidden items-center justify-between gap-4 px-5 pt-[18px] tablet:flex desktop:px-9 desktop:pt-7">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-[13px] text-teks-2">{tanggalPanjang()}</span>
+          <h1 className="m-0 text-[24px] leading-tight font-extrabold text-hitam desktop:text-[28px]">Laporan Owner</h1>
+        </div>
+        {pilihBulan(false)}
+      </header>
+
+      <div className="grid grid-cols-1 items-start gap-3 px-4 py-3.5 tablet:grid-cols-2 tablet:gap-4 tablet:px-5 tablet:pt-4 desktop:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] desktop:gap-6 desktop:px-9 desktop:pt-5">
+        <div className="flex min-w-0 flex-col gap-3">
+          <div className="area-gelap hidden flex-col gap-0.5 rounded-kartu bg-hitam px-5 py-4 tablet:flex">{untungPenjualan}</div>
+          <DataTerisi query={ringkasan}>{(x) => <KartuLaporan r={x} bulan={bulan} berjalan={berjalan} kini={kini} />}</DataTerisi>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-3">
+          <section aria-labelledby="judul-stok-logam" className="rounded-kartu border border-garis bg-putih px-3.5 pt-1.5 pb-1 shadow-tipis">
+            <h2 id="judul-stok-logam" className="sr-only">
+              Stok per logam
+            </h2>
+            <DataTerisi query={stok}>
+              {(daftar) => (
+                <table className="w-full table-fixed border-collapse text-[14px] tabular-nums">
+                  <colgroup>
+                    <col className="w-[38%]" />
+                    <col className="w-[29%]" />
+                    <col className="w-[33%]" />
+                  </colgroup>
+                  <thead>
+                    <tr className="text-[12px] font-bold text-teks-2">
+                      <th scope="col" className="py-2.5 text-left">
+                        Logam
+                      </th>
+                      <th scope="col" className="px-1 py-2.5 text-right">
+                        Stok
+                      </th>
+                      <th scope="col" className="py-2.5 text-right">
+                        Nilai
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {daftar.map((b) => (
+                      <tr key={b.barangId} className="border-t border-garis">
+                        <th scope="row" className="py-2.5 text-left font-bold">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <TitikLogam warna={b.warna} />
+                            <span className="truncate">{b.nama}</span>
+                          </span>
+                        </th>
+                        <td className="px-1 py-2.5 text-right whitespace-nowrap">{kg(b.kg)}</td>
+                        <td className="py-2.5 text-right">{angka(b.nilai)}</td>
+                      </tr>
+                    ))}
+                    <tr className="border-t-2 border-hitam font-extrabold">
+                      <th scope="row" className="py-2.5 text-left">
+                        Total
+                      </th>
+                      <td />
+                      <td className="py-2.5 text-right">{angka(daftar.reduce((s, b) => s + b.nilai, 0))}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              )}
+            </DataTerisi>
+          </section>
+
+          <RiwayatFoto bulan={bulan} />
+
+          <div className="flex flex-col gap-2">
+            {pesan.tampil}
+            <div className="grid grid-cols-2 gap-2.5">
+              <Tombol varian="garisHitam" onClick={simpanPdf} disabled={!siapPdf || sibuk != null}>
+                {sibuk === 'unduh' ? 'Membuat PDF…' : 'Simpan PDF'}
+              </Tombol>
+              <Tombol onClick={kirim} disabled={!siapPdf || sibuk != null}>
+                {sibuk === 'kirim' ? 'Membuat PDF…' : 'Kirim WhatsApp'}
+              </Tombol>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function KartuLaporan({ r, bulan, berjalan, kini }: { r: RingkasanBulan; bulan: string; berjalan: boolean; kini: string }) {
+  const nadaAudit = r.selisih_audit_rp < 0 ? 'merah' : r.selisih_audit_rp > 0 ? 'hijau' : undefined
+  const warnaAudit = nadaAudit === 'merah' ? 'text-merah' : nadaAudit === 'hijau' ? 'text-hijau' : 'text-teks-2'
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-2.5">
+        <StatCard ukuran="sedang" label="Pembelian" nilai={rupiah(r.pembelian)} keterangan={`${angkaKg(r.kg_masuk)} kg masuk`} />
+        <StatCard ukuran="sedang" label="Penjualan" nilai={rupiah(r.penjualan)} keterangan={`${angkaKg(r.kg_keluar)} kg keluar`} />
+        <StatCard ukuran="sedang" label={labelNilaiStok(berjalan)} nilai={rupiah(r.nilai_stok_akhir)} keterangan="dihitung dari HPP rata-rata" />
+        <Link to="/audit" className="flex rounded-kartu text-teks no-underline [&>div]:flex-1">
+          <StatCard
+            ukuran="sedang"
+            label="Selisih audit"
+            nilai={`${angkaKgBertanda(r.selisih_audit_kg)} kg`}
+            nada={nadaAudit}
+            keterangan={<span className={warnaAudit}>{rupiahBertanda(r.selisih_audit_rp)}</span>}
+          />
+        </Link>
+      </div>
+
+      <Link
+        to="/audit"
+        className={`flex items-center justify-between gap-2.5 rounded-kartu px-4 py-3.5 no-underline ${r.untung_langsung < 0 ? 'bg-merah-bg text-merah' : 'bg-hijau-bg text-hijau'}`}
+      >
+        <span className="flex min-w-0 flex-col text-[12px]">
+          <span>Untung transaksi langsung</span>
+          <span>tanpa lewat stok gudang</span>
+        </span>
+        <span className="shrink-0 text-[22px] font-extrabold tabular-nums">{rupiah(r.untung_langsung)}</span>
+      </Link>
+
+      <section aria-labelledby="judul-laba" className="flex flex-col gap-0.5 rounded-kartu border border-garis bg-putih px-4 py-3.5 shadow-tipis">
+        <h2 id="judul-laba" className="m-0 text-[13px] font-semibold text-teks-2">
+          Laba bulan ini
+        </h2>
+        <span className={`text-[24px] leading-tight font-extrabold tabular-nums ${r.laba < 0 ? 'text-merah' : 'text-hijau'}`}>{rupiah(r.laba)}</span>
+        <span className="text-[12px] leading-normal text-teks-2 tabular-nums">{teksRumusLaba(r)}</span>
+      </section>
+
+      <Link
+        to={bulan === kini ? '/buku' : `/buku?bulan=${bulan}`}
+        className="flex min-h-11 items-center justify-between gap-2.5 rounded-kartu border border-garis bg-putih px-4 py-3.5 text-teks no-underline hover:border-garis-2"
+      >
+        <span className="flex min-w-0 flex-col">
+          <span className="text-[14px] font-extrabold">Buku besar &amp; neraca</span>
+          <span className="text-[12px] text-teks-2">Buku stok per logam, kas, neraca sederhana</span>
+        </span>
+        <Ikon nama="lanjut" tebal={2.4} className="shrink-0 text-emas-tua" />
+      </Link>
     </>
   )
 }

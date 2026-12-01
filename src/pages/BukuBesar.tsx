@@ -201,7 +201,7 @@ export default function BukuBesar() {
   )
 }
 
-const KOLOM = 'grid items-start gap-3 tablet:grid-cols-2 tablet:gap-4 desktop:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] desktop:gap-6'
+const KOLOM = 'grid grid-cols-1 items-start gap-3 tablet:grid-cols-2 tablet:gap-4 desktop:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] desktop:gap-6'
 
 // ---------------------------------------------------------------- Buku stok
 

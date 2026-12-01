@@ -141,7 +141,7 @@ function IsiNota({ n }: { n: Nota }) {
   }
 
   return (
-    <div className="grid items-start gap-4 tablet:grid-cols-[minmax(0,1fr)_300px] desktop:grid-cols-[minmax(0,620px)_minmax(0,360px)] desktop:gap-6">
+    <div className="grid grid-cols-1 items-start gap-4 tablet:grid-cols-[minmax(0,1fr)_300px] desktop:grid-cols-[minmax(0,620px)_minmax(0,360px)] desktop:gap-6">
       <section aria-label="Pratinjau PDF" className="flex min-w-0 flex-col gap-3">
         <span className="text-[12px] font-bold text-teks-2">Pratinjau PDF · kertas A4</span>
         {langsung && (

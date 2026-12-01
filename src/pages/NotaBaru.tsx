@@ -321,7 +321,7 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
   }
 
   return (
-    <div className="grid items-start gap-4 tablet:grid-cols-[minmax(360px,1fr)_minmax(0,430px)] desktop:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] desktop:gap-6">
+    <div className="grid grid-cols-1 items-start gap-4 tablet:grid-cols-[minmax(360px,1fr)_minmax(0,430px)] desktop:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] desktop:gap-6">
       {/* ---------------- Form ---------------- */}
       <div className="flex min-w-0 flex-col gap-3">
         <section aria-label="Customer" className="flex flex-col gap-2 rounded-kartu bg-putih p-3.5 tablet:p-4">
