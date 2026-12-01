@@ -1,60 +1,66 @@
-import { useState } from 'react'
-import { EmptyState } from '../components/EmptyState'
 import { IsiHalaman } from '../components/IsiHalaman'
 import { PageHeader } from '../components/PageHeader'
-import { Tombol } from '../components/Tombol'
-import { useAkun } from '../hooks/usePeran'
-import { keluar } from '../lib/auth'
+import { usePeran } from '../hooks/usePeran'
+import { AkunSaya } from './pengaturan/AkunSaya'
+import { DaftarCustomer } from './pengaturan/DaftarCustomer'
+import { DaftarPengguna } from './pengaturan/DaftarPengguna'
+import { DataUsaha } from './pengaturan/DataUsaha'
+import { HargaHariIni } from './pengaturan/HargaHariIni'
+import { JenisLogam } from './pengaturan/JenisLogam'
+import { KasAwal } from './pengaturan/KasAwal'
+import { StokAwal } from './pengaturan/StokAwal'
 
+const LOMPAT_OWNER = [
+  { id: 'harga', teks: 'Harga' },
+  { id: 'stok-awal', teks: 'Stok awal' },
+  { id: 'jenis-logam', teks: 'Jenis logam' },
+  { id: 'usaha', teks: 'Data usaha' },
+  { id: 'kas-awal', teks: 'Kas awal' },
+  { id: 'customer', teks: 'Customer' },
+  { id: 'pengguna', teks: 'Pengguna' },
+]
+
+/**
+ * Pengaturan (SPEC 7). Owner: semua bagian. Admin: hanya Harga hari ini dan Customer.
+ * HP satu kolom; tablet & desktop dua kolom kartu (SPEC 8.3).
+ */
 export default function Pengaturan() {
+  const owner = usePeran() === 'owner'
   return (
     <>
       <PageHeader judul="Pengaturan" kembali="/" />
       <IsiHalaman>
-        <div className="flex flex-col gap-4">
-          <AkunSaya />
-          <EmptyState
-            judul="Pengaturan lain masih kosong"
-            keterangan="Isinya dibuat pada Fase 3: data usaha dan logo, jenis logam dan harga hari ini, stok awal, kas awal, customer, dan pengguna."
-          />
+        <AkunSaya />
+        {owner && (
+          <nav aria-label="Lompat ke bagian" className="-mx-4 overflow-x-auto px-4 tablet:mx-0 tablet:px-0">
+            <ul className="m-0 flex w-max list-none gap-2 p-0 tablet:w-auto tablet:flex-wrap">
+              {LOMPAT_OWNER.map((l) => (
+                <li key={l.id}>
+                  <a
+                    href={`#${l.id}`}
+                    className="flex min-h-11 items-center rounded-full border border-garis-2 bg-putih px-4 text-[14px] font-semibold whitespace-nowrap text-teks no-underline hover:bg-latar"
+                  >
+                    {l.teks}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+        <div className="grid items-start gap-3 tablet:grid-cols-2 desktop:gap-[18px]">
+          <div className="flex min-w-0 flex-col gap-3 desktop:gap-[18px]">
+            <HargaHariIni />
+            {owner && <StokAwal />}
+            {owner && <JenisLogam />}
+          </div>
+          <div className="flex min-w-0 flex-col gap-3 desktop:gap-[18px]">
+            {owner && <DataUsaha />}
+            {owner && <KasAwal />}
+            <DaftarCustomer />
+            {owner && <DaftarPengguna />}
+          </div>
         </div>
       </IsiHalaman>
     </>
-  )
-}
-
-/** Siapa yang sedang masuk + tombol Keluar (hanya dari perangkat ini). */
-function AkunSaya() {
-  const akun = useAkun()
-  const [sedang, setSedang] = useState(false)
-  return (
-    <section
-      aria-labelledby="judul-akun"
-      className="flex flex-col gap-4 rounded-kartu border border-garis bg-putih p-4 shadow-tipis tablet:flex-row tablet:items-center tablet:justify-between"
-    >
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <h2 id="judul-akun" className="m-0 text-[13px] font-semibold text-teks-2">
-          Masuk sebagai
-        </h2>
-        <p className="m-0 text-[16px] font-extrabold text-teks">
-          {akun.nama}{' '}
-          <span className="ml-1 inline-block rounded-full bg-krem px-2.5 py-0.5 align-middle text-[12px] font-bold text-emas-gelap">
-            {akun.peran === 'owner' ? 'Owner' : 'Admin'}
-          </span>
-        </p>
-        <p className="m-0 text-[14px] wrap-anywhere text-teks-2">{akun.email}</p>
-      </div>
-      <Tombol
-        varian="kedua"
-        className="tablet:w-auto tablet:min-w-40"
-        disabled={sedang}
-        onClick={async () => {
-          setSedang(true)
-          await keluar()
-        }}
-      >
-        {sedang ? 'Keluar…' : 'Keluar'}
-      </Tombol>
-    </section>
   )
 }

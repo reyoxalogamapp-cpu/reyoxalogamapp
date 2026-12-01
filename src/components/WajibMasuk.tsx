@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { useAkunSaya } from '../hooks/queries/akun'
+import { usePengaturan } from '../hooks/queries/pengaturan'
 import { AkunContext } from '../hooks/usePeran'
 import { useSesi } from '../hooks/useSesi'
 import { keluar } from '../lib/auth'
@@ -20,6 +21,9 @@ export function WajibMasuk() {
   const lokasi = useLocation()
   const email = sesi.status === 'masuk' ? sesi.email : undefined
   const akun = useAkunSaya(email || undefined)
+  // Dimuat sekali di depan supaya logo usaha di shell tidak berkedip dari logo bawaan.
+  // Galat tidak menghalangi aplikasi (logo bawaan dipakai).
+  const pengaturan = usePengaturan(!!akun.data)
 
   if (sesi.status === 'memuat') return <LayarMemuat />
 
@@ -40,6 +44,7 @@ export function WajibMasuk() {
   if (akun.isPending) return <LayarMemuat />
   if (akun.isError) return <GagalMemeriksaAkun ulangi={() => akun.refetch()} />
   if (!akun.data) return <BelumTerdaftar email={email} />
+  if (pengaturan.isPending) return <LayarMemuat />
 
   return (
     <AkunContext value={akun.data}>

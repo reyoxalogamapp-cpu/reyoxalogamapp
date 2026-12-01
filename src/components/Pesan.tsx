@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 type Varian = 'galat' | 'info' | 'sukses'
 
@@ -18,4 +18,21 @@ export function Pesan({ varian, children }: { varian: Varian; children: ReactNod
       {children}
     </div>
   )
+}
+
+export interface IsiPesan {
+  varian: Varian
+  teks: string
+}
+
+/** Satu pesan hasil simpan per bagian form: `pesan` untuk ditampilkan, `atur(null)` untuk menghapus. */
+export function usePesan() {
+  const [pesan, atur] = useState<IsiPesan | null>(null)
+  return {
+    pesan,
+    atur,
+    sukses: (teks: string) => atur({ varian: 'sukses', teks }),
+    galat: (teks: string) => atur({ varian: 'galat', teks }),
+    tampil: pesan ? <Pesan varian={pesan.varian}>{pesan.teks}</Pesan> : null,
+  }
 }

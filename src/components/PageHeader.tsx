@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { tanggalPanjang, tanggalPendek } from '../lib/tanggal'
 import { Ikon } from './Ikon'
-import { Logo } from './Logo'
+import { LogoUsaha } from './Logo'
 
 interface Props {
   judul: string
@@ -35,7 +35,7 @@ function HeaderBerandaHp() {
   return (
     <header className="area-gelap border-b-[3px] border-emas-garis bg-hitam px-5 pt-[26px] pb-5 tablet:hidden">
       <div className="flex items-center gap-3">
-        <Logo ukuran={52} hiasan />
+        <LogoUsaha ukuran={52} hiasan />
         <div className="flex min-w-0 flex-1 flex-col">
           <h1 className="m-0 text-[16px] font-extrabold text-putih">Reyoxa Logam</h1>
           <span className="text-[12px] text-krem-garis">{tanggalPendek()}</span>

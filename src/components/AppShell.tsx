@@ -2,7 +2,7 @@ import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { SEMUA_MENU, menuAktif, menuUntuk, type MenuItem } from '../lib/menu'
 import { usePeran } from '../hooks/usePeran'
 import { Ikon } from './Ikon'
-import { Logo } from './Logo'
+import { LogoUsaha } from './Logo'
 
 /**
  * Kerangka aplikasi (SPEC 8.3):
@@ -101,7 +101,7 @@ function RailTablet() {
       className="area-gelap fixed inset-y-0 left-0 z-30 hidden w-rail flex-col items-center gap-1.5 overflow-y-auto bg-hitam px-1.5 py-5 tablet:flex desktop:hidden"
     >
       <Link to="/" aria-label="Beranda Reyoxa Logam" className="mb-3.5 rounded-full">
-        <Logo ukuran={56} hiasan />
+        <LogoUsaha ukuran={56} hiasan />
       </Link>
       {items.map((m) => (
         <ItemRail key={m.id} menu={m} aktif={m.id === aktif} />
@@ -138,7 +138,7 @@ function SidebarDesktop() {
       className="area-gelap fixed inset-y-0 left-0 z-30 hidden w-sidebar flex-col gap-1 overflow-y-auto bg-hitam px-3.5 py-6 desktop:flex"
     >
       <Link to="/" className="mb-[18px] flex items-center gap-3 rounded-tombol px-2 py-1 no-underline">
-        <Logo ukuran={44} hiasan />
+        <LogoUsaha ukuran={44} hiasan />
         <span className="flex flex-col">
           <span className="text-[15px] font-extrabold text-putih">Reyoxa Logam</span>
           <span className="text-[12px] text-krem-garis">Jual beli rongsok</span>

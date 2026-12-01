@@ -1,7 +1,7 @@
 import type { IkonNama } from '../lib/menu'
 
 /** Path ikon garis 24×24. Beranda/Nota/Audit/Buku/Laporan disalin dari mockup. */
-const PATH: Record<IkonNama | 'kembali' | 'tambah', string[]> = {
+const PATH: Record<IkonNama | 'kembali' | 'tambah' | 'naik' | 'turun', string[]> = {
   beranda: ['M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'],
   nota: ['M6 2h12v20l-3-2-3 2-3-2-3 2z', 'M9 7h6M9 11h6M9 15h4'],
   daftar: ['M9 6h11M9 12h11M9 18h11', 'M4 6h.01M4 12h.01M4 18h.01'],
@@ -14,6 +14,8 @@ const PATH: Record<IkonNama | 'kembali' | 'tambah', string[]> = {
   ],
   kembali: ['M15 18l-6-6 6-6'],
   tambah: ['M12 5v14M5 12h14'],
+  naik: ['M18 15l-6-6-6 6'],
+  turun: ['M6 9l6 6 6-6'],
 }
 
 interface Props {
