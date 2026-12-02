@@ -1,12 +1,14 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { Badge } from '../components/Badge'
 import { DataTerisi } from '../components/DataTerisi'
+import { BarMeter, MiniBatang } from '../components/Grafik'
 import { Ikon } from '../components/Ikon'
 import { LogoUsaha } from '../components/Logo'
 import { StatCard } from '../components/StatCard'
 import { TitikLogam } from '../components/TitikLogam'
 import { useBarang } from '../hooks/queries/barang'
-import { useNotaHariIni, useNotaTerakhir } from '../hooks/queries/nota'
+import { useNota7Hari, useNotaTerakhir } from '../hooks/queries/nota'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import { usePeran } from '../hooks/usePeran'
 import { angka, angkaBertanda, kg, rupiah } from '../lib/format'
@@ -18,16 +20,32 @@ import { tanggalPanjang, tanggalPendek } from '../lib/tanggal'
  * / — Beranda (SPEC 7, papan Main): beli & jual hari ini, tombol Nota Beli / Nota Jual /
  * Transaksi Langsung, stok gudang, dan 5 nota terakhir (untung langsung khusus owner).
  */
+/** Stok gudang: sekian logam teratas dulu, sisanya lewat "Tampilkan semua" */
+const BATAS_STOK = 6
+
 export default function Beranda() {
   const owner = usePeran() === 'owner'
-  const hariIni = useNotaHariIni()
+  const tujuhHari = useNota7Hari()
   const barang = useBarang()
   const terakhir = useNotaTerakhir()
   const namaUsaha = usePengaturan().data?.nama_usaha?.trim()
+  const [semuaStok, setSemuaStok] = useState(false)
 
   const nilai = (rp: number | undefined) => (rp == null ? '…' : rupiah(rp))
   const berat = (b: number | undefined) => (b == null ? '' : kg(b))
-  const h = hariIni.data
+  const hari = tujuhHari.data
+  const h = hari?.at(-1) // hari ini
+  const kartuHariIni = [
+    { label: 'Beli hari ini', rp: h?.beli, kg: h?.kgBeli, seri: hari?.map((x) => x.beli), nama: 'Beli' },
+    { label: 'Jual hari ini', rp: h?.jual, kg: h?.kgJual, seri: hari?.map((x) => x.jual), nama: 'Jual' },
+  ]
+  const mini = (k: (typeof kartuHariIni)[number], gelap: boolean) =>
+    k.seri && hari ? (
+      <div className="mt-2 flex flex-col gap-1">
+        <MiniBatang nilai={k.seri} tanggal={hari.map((x) => x.tanggal)} label={k.nama} gelap={gelap} />
+        <span className={`text-[11px] ${gelap ? 'text-krem-garis/80' : 'text-teks-2'}`}>7 hari terakhir</span>
+      </div>
+    ) : null
 
   return (
     <>
@@ -43,17 +61,13 @@ export default function Beranda() {
             <Ikon nama="pengaturan" />
           </Link>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-2.5 tabular-nums">
-          {(
-            [
-              ['Beli hari ini', h?.beli],
-              ['Jual hari ini', h?.jual],
-            ] as const
-          ).map(([label, x]) => (
-            <div key={label} className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-[12px] text-krem-garis">{label}</span>
-              <span className="truncate text-[18px] font-extrabold text-putih">{nilai(x?.rp)}</span>
-              <span className="text-[12px] text-krem-garis">{berat(x?.kg)}</span>
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          {kartuHariIni.map((k) => (
+            <div key={k.label} className="flex min-w-0 flex-col gap-0.5 rounded-tombol bg-hitam-2/70 px-3 py-2.5">
+              <span className="text-[12px] text-krem-garis">{k.label}</span>
+              <span className="truncate text-[18px] font-extrabold text-putih">{nilai(k.rp)}</span>
+              <span className="text-[12px] text-krem-garis tabular-nums">{berat(k.kg)}</span>
+              {mini(k, true)}
             </div>
           ))}
         </div>
@@ -67,8 +81,9 @@ export default function Beranda() {
 
       <div className="-mt-8 flex flex-col gap-3.5 px-4 pb-5 tablet:mt-0 tablet:px-5 tablet:pt-4 desktop:gap-[18px] desktop:px-9 desktop:pt-5">
         <div className="hidden grid-cols-2 gap-3 tablet:grid">
-          <StatCard label="Beli hari ini" nilai={nilai(h?.beli.rp)} keterangan={berat(h?.beli.kg)} />
-          <StatCard label="Jual hari ini" nilai={nilai(h?.jual.rp)} keterangan={berat(h?.jual.kg)} />
+          {kartuHariIni.map((k) => (
+            <StatCard key={k.label} label={k.label} nilai={nilai(k.rp)} keterangan={berat(k.kg)} tambahan={mini(k, false)} />
+          ))}
         </div>
 
         <div role="group" aria-label="Tulis nota" className="grid grid-cols-2 gap-2.5 desktop:grid-cols-3">
@@ -109,21 +124,46 @@ export default function Beranda() {
             </div>
             <DataTerisi query={barang}>
               {(semua) => {
-                const tampil = semua.filter((b) => b.aktif || b.stok_kg !== 0)
-                return tampil.length === 0 ? (
+                // Terbanyak di atas; bar tipis = stok dibanding logam terbanyak (warna logam)
+                const urut = semua.filter((b) => b.aktif || b.stok_kg !== 0).sort((a, b) => b.stok_kg - a.stok_kg)
+                const maksKg = Math.max(0, ...urut.map((b) => b.stok_kg))
+                const totalKg = urut.reduce((s, b) => s + Math.round(b.stok_kg * 10), 0) / 10
+                const tampil = semuaStok ? urut : urut.slice(0, BATAS_STOK)
+                return urut.length === 0 ? (
                   <p className="m-0 border-t border-garis py-3 text-[14px] text-teks-2">Belum ada jenis logam.</p>
                 ) : (
-                  <ul className="m-0 flex list-none flex-col p-0">
-                    {tampil.map((b) => (
-                      <li key={b.id} className="flex items-center justify-between gap-3 border-t border-garis py-2.5">
-                        <span className="flex min-w-0 items-center gap-2.5">
-                          <TitikLogam warna={b.warna} />
-                          <span className="truncate font-semibold">{b.nama}</span>
-                        </span>
-                        <span className="shrink-0 font-extrabold tabular-nums">{kg(b.stok_kg)}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    <p className="m-0 mb-1 text-[12px] text-teks-2 tabular-nums">
+                      Total {kg(totalKg)} di gudang · terbanyak di atas
+                    </p>
+                    <ul className="m-0 flex list-none flex-col p-0">
+                      {tampil.map((b) => (
+                        <li key={b.id} className="flex flex-col gap-1.5 border-t border-garis py-2.5">
+                          <span className="flex items-center justify-between gap-3">
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <TitikLogam warna={b.warna} />
+                              <span className="truncate font-semibold">{b.nama}</span>
+                            </span>
+                            <span className="shrink-0 font-extrabold tabular-nums">{kg(b.stok_kg)}</span>
+                          </span>
+                          <span className="pl-[22px]">
+                            <BarMeter nilai={b.stok_kg} maks={maksKg} warna={b.warna} />
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    {urut.length > BATAS_STOK && (
+                      <button
+                        type="button"
+                        aria-expanded={semuaStok}
+                        onClick={() => setSemuaStok((s) => !s)}
+                        className="flex min-h-11 cursor-pointer items-center gap-1 self-start border-0 bg-transparent px-0 font-sans text-[13px] font-bold text-emas-tua underline underline-offset-4"
+                      >
+                        {semuaStok ? 'Tampilkan lebih sedikit' : `Tampilkan semua ${urut.length} logam`}
+                        <Ikon nama={semuaStok ? 'naik' : 'turun'} ukuran={16} tebal={2} />
+                      </button>
+                    )}
+                  </>
                 )
               }}
             </DataTerisi>

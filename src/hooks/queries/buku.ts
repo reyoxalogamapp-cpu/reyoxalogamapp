@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { susunBukuStok, type BukuLogam, type MutasiMentah, type RingkasanBulan } from '../../lib/buku'
+import { perHari, untungPerLogam } from '../../lib/grafik'
 import type { Stok } from '../../lib/hitung'
 import { supabase } from '../../lib/supabase'
 import { rentangBulan } from '../../lib/tanggal'
@@ -153,6 +154,63 @@ export function useStokAkhir(bulan: string, bulanBerjalan: boolean) {
         )
       }
       return daftar.filter((b) => b.aktif || b.kg !== 0).map(({ aktif: _, ...b }) => b)
+    },
+  })
+}
+
+/** Ambil semua baris bertahap (Data API membatasi 1.000 baris per permintaan). */
+async function ambilSemua<T>(ambil: (dari: number, sampai: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const hasil: T[] = []
+  for (let dari = 0; ; dari += PER_AMBIL) {
+    const { data, error } = await ambil(dari, dari + PER_AMBIL - 1)
+    if (error) throw error
+    hasil.push(...(data ?? []))
+    if ((data?.length ?? 0) < PER_AMBIL) return hasil
+  }
+}
+
+/**
+ * Data grafik Laporan owner satu bulan: pembelian & penjualan per hari, dan untung per logam
+ * (jual: jumlah − HPP keluar; langsung: jumlah − jumlah beli). Nota batal tidak dihitung.
+ */
+export function useGrafikLaporan(bulan: string) {
+  return useQuery({
+    queryKey: ['buku', 'grafik', bulan],
+    queryFn: async () => {
+      const r = rentangBulan(bulan)
+      const [nota, item, barang] = await Promise.all([
+        ambilSemua((dari, sampai) =>
+          supabase
+            .from('nota')
+            .select('jenis, total, total_berat, tanggal')
+            .eq('status', 'aktif')
+            .in('jenis', ['beli', 'jual'])
+            .gte('tanggal', r.awal)
+            .lt('tanggal', r.akhir)
+            .order('id')
+            .range(dari, sampai),
+        ),
+        ambilSemua((dari, sampai) =>
+          supabase
+            .from('nota_item')
+            .select('barang_id, jumlah, jumlah_beli, hpp_keluar, nota!inner(jenis, status, tanggal)')
+            .eq('nota.status', 'aktif')
+            .in('nota.jenis', ['jual', 'langsung'])
+            .gte('nota.tanggal', r.awal)
+            .lt('nota.tanggal', r.akhir)
+            .order('id')
+            .range(dari, sampai),
+        ),
+        supabase.from('barang').select('id, nama, warna'),
+      ])
+      if (barang.error) throw barang.error
+      return {
+        harian: perHari(nota, bulan),
+        perLogam: untungPerLogam(
+          item.map((i) => ({ barang_id: i.barang_id, jumlah: i.jumlah, jumlah_beli: i.jumlah_beli, hpp_keluar: i.hpp_keluar, jenis: i.nota.jenis })),
+          barang.data,
+        ),
+      }
     },
   })
 }

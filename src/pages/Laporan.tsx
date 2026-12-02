@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { DataTerisi } from '../components/DataTerisi'
+import { BarMeter, GrafikBatang, GrafikHarian } from '../components/Grafik'
 import { Ikon } from '../components/Ikon'
 import { usePesan } from '../components/Pesan'
 import { RiwayatFoto } from '../components/RiwayatFoto'
 import { StatCard } from '../components/StatCard'
 import { TitikLogam } from '../components/TitikLogam'
 import { Tombol } from '../components/Tombol'
-import { useRingkasanBulan, useStokAkhir } from '../hooks/queries/buku'
+import { useGrafikLaporan, useRingkasanBulan, useStokAkhir } from '../hooks/queries/buku'
 import { usePengaturan } from '../hooks/queries/pengaturan'
-import { teksRumusLaba, type RingkasanBulan } from '../lib/buku'
+import type { RingkasanBulan } from '../lib/buku'
 import { angka, angkaKg, angkaKgBertanda, kg, rupiah, rupiahBertanda } from '../lib/format'
 import { daftarBulan, labelNilaiStok, namaFileLaporan } from '../lib/laporan'
 import { kirimPdf, unduhFile } from '../lib/pdf/bagikan'
@@ -36,6 +37,7 @@ export default function Laporan() {
 
   const ringkasan = useRingkasanBulan(bulan)
   const stok = useStokAkhir(bulan, berjalan)
+  const grafik = useGrafikLaporan(bulan)
   const r = ringkasan.data
   const [sibuk, setSibuk] = useState<'unduh' | 'kirim' | null>(null)
   const pesan = usePesan()
@@ -146,65 +148,126 @@ export default function Laporan() {
       <div className="grid grid-cols-1 items-start gap-3 px-4 py-3.5 tablet:grid-cols-2 tablet:gap-4 tablet:px-5 tablet:pt-4 desktop:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] desktop:gap-6 desktop:px-9 desktop:pt-5">
         <div className="flex min-w-0 flex-col gap-3">
           <div className="area-gelap hidden flex-col gap-0.5 rounded-kartu bg-hitam px-5 py-4 tablet:flex">{untungPenjualan}</div>
-          <DataTerisi query={ringkasan}>{(x) => <KartuLaporan r={x} bulan={bulan} berjalan={berjalan} kini={kini} />}</DataTerisi>
+          <DataTerisi query={ringkasan}>{(x) => <KartuLaporan r={x} berjalan={berjalan} />}</DataTerisi>
+
+          <section aria-labelledby="judul-untung-logam" className="flex flex-col gap-2 rounded-kartu border border-garis bg-putih px-4 py-3.5 shadow-tipis">
+            <div className="flex flex-col">
+              <h2 id="judul-untung-logam" className="m-0 text-[15px] font-extrabold">
+                Untung per logam
+              </h2>
+              <span className="text-[12px] text-teks-2">penjualan − modal (HPP) + untung transaksi langsung</span>
+            </div>
+            <DataTerisi query={grafik}>
+              {(g) =>
+                g.perLogam.length === 0 ? (
+                  <p className="m-0 py-1 text-[14px] text-teks-2">Belum ada penjualan atau transaksi langsung di {namaBulan(bulan)}.</p>
+                ) : (
+                  <GrafikBatang baris={g.perLogam.map((u) => ({ kunci: String(u.barangId ?? 'lain'), label: u.nama, nilai: u.untung, titik: u.warna }))} />
+                )
+              }
+            </DataTerisi>
+          </section>
+
+          <Link
+            to={bulan === kini ? '/buku' : `/buku?bulan=${bulan}`}
+            className="flex min-h-11 items-center justify-between gap-2.5 rounded-kartu border border-garis bg-putih px-4 py-3.5 text-teks no-underline hover:border-garis-2"
+          >
+            <span className="flex min-w-0 flex-col">
+              <span className="text-[14px] font-extrabold">Buku besar &amp; neraca</span>
+              <span className="text-[12px] text-teks-2">Buku stok per logam, kas, neraca sederhana</span>
+            </span>
+            <Ikon nama="lanjut" tebal={2.4} className="shrink-0 text-emas-tua" />
+          </Link>
         </div>
 
         <div className="flex min-w-0 flex-col gap-3">
-          <section aria-labelledby="judul-stok-logam" className="rounded-kartu border border-garis bg-putih px-3.5 pt-1.5 pb-1 shadow-tipis">
-            <h2 id="judul-stok-logam" className="sr-only">
-              Stok per logam
+          <section aria-labelledby="judul-harian" className="flex flex-col gap-2 rounded-kartu border border-garis bg-putih px-4 py-3.5 shadow-tipis">
+            <h2 id="judul-harian" className="m-0 text-[15px] font-extrabold">
+              Penjualan &amp; pembelian per hari
             </h2>
+            <DataTerisi query={grafik}>
+              {(g) =>
+                g.harian.every((h) => !h.jual && !h.beli) ? (
+                  <p className="m-0 py-1 text-[14px] text-teks-2">Belum ada pembelian atau penjualan di {namaBulan(bulan)}.</p>
+                ) : (
+                  <GrafikHarian hari={g.harian} />
+                )
+              }
+            </DataTerisi>
+          </section>
+
+          <section aria-labelledby="judul-stok-logam" className="flex flex-col rounded-kartu border border-garis bg-putih shadow-tipis">
+            <div className="flex items-baseline justify-between gap-2 px-3.5 pt-3">
+              <h2 id="judul-stok-logam" className="m-0 text-[15px] font-extrabold">
+                Stok per logam
+              </h2>
+              {stok.isSuccess && <span className="text-[12px] text-teks-2">{stok.data.length} logam · nilai terbesar di atas</span>}
+            </div>
             <DataTerisi query={stok}>
-              {(daftar) => (
-                <table className="w-full table-fixed border-collapse text-[14px] tabular-nums">
-                  <colgroup>
-                    <col className="w-[38%]" />
-                    <col className="w-[29%]" />
-                    <col className="w-[33%]" />
-                  </colgroup>
-                  <thead>
-                    <tr className="text-[12px] font-bold text-teks-2">
-                      <th scope="col" className="py-2.5 text-left">
-                        Logam
-                      </th>
-                      <th scope="col" className="px-1 py-2.5 text-right">
-                        Stok
-                      </th>
-                      <th scope="col" className="py-2.5 text-right">
-                        Nilai
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {daftar.length === 0 && (
-                      <tr className="border-t border-garis">
-                        <td colSpan={3} className="py-3 text-[14px] text-teks-2">
-                          Belum ada jenis logam.
-                        </td>
-                      </tr>
-                    )}
-                    {daftar.map((b) => (
-                      <tr key={b.barangId} className="border-t border-garis">
-                        <th scope="row" className="py-2.5 text-left font-bold">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <TitikLogam warna={b.warna} />
-                            <span className="truncate">{b.nama}</span>
-                          </span>
-                        </th>
-                        <td className="px-1 py-2.5 text-right whitespace-nowrap">{kg(b.kg)}</td>
-                        <td className="py-2.5 text-right">{angka(b.nilai)}</td>
-                      </tr>
-                    ))}
-                    <tr className="border-t-2 border-hitam font-extrabold">
-                      <th scope="row" className="py-2.5 text-left">
-                        Total
-                      </th>
-                      <td />
-                      <td className="py-2.5 text-right">{angka(daftar.reduce((s, b) => s + b.nilai, 0))}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              )}
+              {(daftar) => {
+                const urut = [...daftar].sort((a, b) => b.nilai - a.nilai || b.kg - a.kg)
+                const maksNilai = Math.max(0, ...urut.map((b) => b.nilai))
+                return (
+                  // Blok pendek: daftar logam bisa di-scroll di dalam kotak, kepala & total tetap terlihat
+                  <div className="max-h-[340px] overflow-y-auto px-3.5" tabIndex={0} aria-label="Daftar stok per logam (bisa di-scroll)">
+                    <table className="w-full table-fixed border-collapse text-[14px] tabular-nums">
+                      <colgroup>
+                        <col className="w-[42%]" />
+                        <col className="w-[26%]" />
+                        <col className="w-[32%]" />
+                      </colgroup>
+                      <thead className="sticky top-0 z-[1] bg-putih">
+                        <tr className="text-[12px] font-bold text-teks-2">
+                          <th scope="col" className="py-2.5 text-left">
+                            Logam
+                          </th>
+                          <th scope="col" className="px-1 py-2.5 text-right">
+                            Stok
+                          </th>
+                          <th scope="col" className="py-2.5 text-right">
+                            Nilai
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {urut.length === 0 && (
+                          <tr className="border-t border-garis">
+                            <td colSpan={3} className="py-3 text-[14px] text-teks-2">
+                              Belum ada jenis logam.
+                            </td>
+                          </tr>
+                        )}
+                        {urut.map((b) => (
+                          <tr key={b.barangId} className="border-t border-garis">
+                            <th scope="row" className="py-2 pr-2 text-left font-bold">
+                              <span className="flex min-w-0 items-center gap-2">
+                                <TitikLogam warna={b.warna} />
+                                <span className="truncate">{b.nama}</span>
+                              </span>
+                              {maksNilai > 0 && (
+                                <span className="mt-1.5 block pl-5">
+                                  <BarMeter nilai={b.nilai} maks={maksNilai} warna={b.warna} />
+                                </span>
+                              )}
+                            </th>
+                            <td className="px-1 py-2 text-right align-top whitespace-nowrap">{kg(b.kg)}</td>
+                            <td className="py-2 text-right align-top">{angka(b.nilai)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot className="sticky bottom-0 bg-putih">
+                        <tr className="border-t-2 border-hitam font-extrabold">
+                          <th scope="row" className="py-2.5 text-left">
+                            Total
+                          </th>
+                          <td />
+                          <td className="py-2.5 text-right">{angka(urut.reduce((s, b) => s + b.nilai, 0))}</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )
+              }}
             </DataTerisi>
           </section>
 
@@ -227,7 +290,7 @@ export default function Laporan() {
   )
 }
 
-function KartuLaporan({ r, bulan, berjalan, kini }: { r: RingkasanBulan; bulan: string; berjalan: boolean; kini: string }) {
+function KartuLaporan({ r, berjalan }: { r: RingkasanBulan; berjalan: boolean }) {
   const nadaAudit = r.selisih_audit_rp < 0 ? 'merah' : r.selisih_audit_rp > 0 ? 'hijau' : undefined
   const warnaAudit = nadaAudit === 'merah' ? 'text-merah' : nadaAudit === 'hijau' ? 'text-hijau' : 'text-teks-2'
   return (
@@ -262,20 +325,18 @@ function KartuLaporan({ r, bulan, berjalan, kini }: { r: RingkasanBulan; bulan: 
         <h2 id="judul-laba" className="m-0 text-[13px] font-semibold text-teks-2">
           Laba bulan ini
         </h2>
-        <span className={`text-[24px] leading-tight font-extrabold tabular-nums ${r.laba < 0 ? 'text-merah' : 'text-hijau'}`}>{rupiah(r.laba)}</span>
-        <span className="text-[12px] leading-normal text-teks-2 tabular-nums">{teksRumusLaba(r)}</span>
+        <span className={`text-[24px] leading-tight font-extrabold ${r.laba < 0 ? 'text-merah' : 'text-hijau'}`}>{rupiah(r.laba)}</span>
+        <span className="mt-2 mb-1.5 text-[12px] font-bold text-teks-2">Dari mana laba ini</span>
+        {/* Grafik asal laba: tiap bagian plus (hijau) atau minus (merah) dari garis nol */}
+        <GrafikBatang
+          warnaPlus="hijau"
+          baris={[
+            { kunci: 'jual', label: 'Untung penjualan', nilai: r.untung_penjualan },
+            { kunci: 'langsung', label: 'Untung transaksi langsung', nilai: r.untung_langsung },
+            { kunci: 'audit', label: 'Selisih audit', nilai: r.selisih_audit_rp },
+          ]}
+        />
       </section>
-
-      <Link
-        to={bulan === kini ? '/buku' : `/buku?bulan=${bulan}`}
-        className="flex min-h-11 items-center justify-between gap-2.5 rounded-kartu border border-garis bg-putih px-4 py-3.5 text-teks no-underline hover:border-garis-2"
-      >
-        <span className="flex min-w-0 flex-col">
-          <span className="text-[14px] font-extrabold">Buku besar &amp; neraca</span>
-          <span className="text-[12px] text-teks-2">Buku stok per logam, kas, neraca sederhana</span>
-        </span>
-        <Ikon nama="lanjut" tebal={2.4} className="shrink-0 text-emas-tua" />
-      </Link>
     </>
   )
 }

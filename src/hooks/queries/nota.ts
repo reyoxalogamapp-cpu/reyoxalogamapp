@@ -2,7 +2,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import type { JenisNota } from '../../lib/hitung'
 import { PILIH_NOTA_RINGKAS, type NotaRingkas } from '../../lib/notaRingkas'
 import { supabase } from '../../lib/supabase'
-import { hariIniJakarta } from '../../lib/tanggal'
+import { tujuhHari } from '../../lib/grafik'
+import { geserHari, hariIniJakarta } from '../../lib/tanggal'
 import type { Json } from '../../types/database'
 
 export interface IsiSimpanNota {
@@ -140,27 +141,24 @@ export function useDaftarNota(f: FilterNota) {
   })
 }
 
-/** Beli & jual hari ini (Beranda): jumlah Rp dan kg dari nota aktif sejak 00.00 WIB. */
-export function useNotaHariIni() {
+/**
+ * Beli & jual 7 hari terakhir (Beranda): Rp dan kg per hari dari nota beli/jual aktif,
+ * lama → baru; elemen terakhir = hari ini (jam Jakarta).
+ */
+export function useNota7Hari() {
   const hariIni = hariIniJakarta()
   return useQuery({
-    queryKey: ['nota', 'hari-ini', hariIni],
+    queryKey: ['nota', '7-hari', hariIni],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('nota')
-        .select('jenis, total, total_berat')
+        .select('jenis, total, total_berat, tanggal')
         .eq('status', 'aktif')
         .in('jenis', ['beli', 'jual'])
-        .gte('tanggal', awalHari(hariIni))
-        .lt('tanggal', awalHari(besoknya(hariIni)))
+        .gte('tanggal', awalHari(geserHari(hariIni, -6)))
+        .lt('tanggal', awalHari(geserHari(hariIni, 1)))
       if (error) throw error
-      const jumlah = (j: string) =>
-        data
-          .filter((n) => n.jenis === j)
-          .reduce((s, n) => ({ rp: s.rp + n.total, kg10: s.kg10 + Math.round(n.total_berat * 10) }), { rp: 0, kg10: 0 })
-      const beli = jumlah('beli')
-      const jual = jumlah('jual')
-      return { beli: { rp: beli.rp, kg: beli.kg10 / 10 }, jual: { rp: jual.rp, kg: jual.kg10 / 10 } }
+      return tujuhHari(data)
     },
   })
 }

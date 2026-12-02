@@ -52,6 +52,8 @@ const TAB: { nilai: Tab; teks: string }[] = [
   { nilai: 'kas', teks: 'Kas & neraca' },
 ]
 const POLA_BULAN = /^\d{4}-(0[1-9]|1[0-2])$/
+/** Lebih dari ini: kolom cari muncul & pilihan logam diringkas */
+const BATAS_CHIP = 8
 
 /**
  * /buku — Buku besar & neraca (SPEC 7.3, papan BukuBesar, khusus owner).
@@ -218,15 +220,43 @@ function TabStok({
   onPilih: (id: number) => void
   tombolPdf: ReactNode
 }) {
+  const [cari, setCari] = useState('')
+  const [semua, setSemua] = useState(false)
   if (buku.length === 0)
     return <p className="m-0 rounded-kartu bg-putih p-4 text-[14px] text-teks-2">Belum ada jenis logam. Tambahkan di Pengaturan → Jenis logam.</p>
   const b = buku.find((x) => x.barangId === logamId) ?? buku[0]
   const kosong = hppRata(b.akhir) == null
+
+  // Pilihan logam ringkas: bila banyak, bisa dicari dan hanya 8 pertama tampil (yang terpilih ikut)
+  const kata = cari.trim().toLowerCase()
+  const banyak = buku.length > BATAS_CHIP
+  let chip = kata ? buku.filter((x) => x.nama.toLowerCase().includes(kata)) : buku
+  if (!kata && banyak && !semua) {
+    const awal = buku.slice(0, BATAS_CHIP)
+    chip = awal.includes(b) ? awal : [...awal.slice(0, BATAS_CHIP - 1), b]
+  }
   return (
     <div className={KOLOM}>
       <div className="flex min-w-0 flex-col gap-3">
+        {banyak && (
+          <div>
+            <label htmlFor="cari-logam-buku" className="sr-only">
+              Cari jenis logam
+            </label>
+            <input
+              id="cari-logam-buku"
+              type="search"
+              autoComplete="off"
+              placeholder="Cari logam…"
+              value={cari}
+              onChange={(e) => setCari(e.target.value)}
+              className="h-11 w-full rounded-tombol border border-garis-2 bg-putih px-3 font-sans text-[15px] text-teks placeholder:text-teks-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emas-tua"
+            />
+          </div>
+        )}
         <div role="group" aria-label="Pilih logam" className="flex flex-wrap gap-1.5">
-          {buku.map((x) => {
+          {chip.length === 0 && <p className="m-0 text-[14px] text-teks-2">Tidak ada logam “{cari.trim()}”.</p>}
+          {chip.map((x) => {
             const aktif = x.barangId === b.barangId
             return (
               <button
@@ -234,15 +264,27 @@ function TabStok({
                 type="button"
                 aria-pressed={aktif}
                 onClick={() => onPilih(x.barangId)}
-                className={`min-h-11 cursor-pointer rounded-full border px-4 font-sans text-[14px] ${
+                className={`flex min-h-11 max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-3 font-sans text-[13px] ${
                   aktif ? 'border-emas bg-emas-gradasi font-bold text-hitam' : 'border-garis-2 bg-putih font-semibold text-teks-3 hover:bg-latar'
                 }`}
               >
-                {x.nama}
+                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: x.warna }} />
+                <span className="truncate">{x.nama}</span>
               </button>
             )
           })}
         </div>
+        {banyak && !kata && (
+          <button
+            type="button"
+            aria-expanded={semua}
+            onClick={() => setSemua((s) => !s)}
+            className="-mt-1 flex min-h-11 cursor-pointer items-center gap-1 self-start border-0 bg-transparent px-1 font-sans text-[13px] font-bold text-emas-tua underline underline-offset-4"
+          >
+            {semua ? 'Tampilkan lebih sedikit' : `Tampilkan semua ${buku.length} logam`}
+            <Ikon nama={semua ? 'naik' : 'turun'} ukuran={16} tebal={2} />
+          </button>
+        )}
 
         <section aria-label={`Kartu stok ${b.nama}`} className="rounded-kartu border border-garis bg-putih px-3 pt-1 pb-1.5 shadow-tipis">
           <table className="w-full table-fixed border-collapse text-[13px] tabular-nums">
