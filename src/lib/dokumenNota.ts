@@ -23,6 +23,10 @@ export interface NotaTersimpan {
   total_berat: number
   total: number
   total_beli: number
+  /** DP (uang muka): beli → ke penjual; jual & langsung → dari pembeli */
+  dp: number
+  /** Khusus langsung: DP ke penjual */
+  dp_beli: number
   penjual: Pihak | null
   pembeli: Pihak | null
   nota_item: {
@@ -60,6 +64,8 @@ export interface DokumenNota {
   baris: BarisDokumen[]
   totalBerat: number
   total: number
+  /** DP (uang muka) untuk pihak penerima dokumen ini; 0 = tanpa DP. Sisa = total − DP. */
+  dp: number
   batal: boolean
   /** "NB-0012_Pak-Slamet.pdf" (SPEC 9) */
   namaFile: string
@@ -106,6 +112,7 @@ export function dokumenNota(n: NotaTersimpan, dicatatOleh: string, sisi: SisiNot
     baris,
     totalBerat: n.total_berat,
     total: pakaiHargaBeli ? n.total_beli : n.total,
+    dp: pakaiHargaBeli ? n.dp_beli : n.dp,
     batal: n.status === 'batal',
     namaFile: `${n.nomor}_${namaUntukFile(nama ?? 'customer')}.pdf`,
     teksBagikan: `Nota ${n.nomor} dari Reyoxa Logam`,

@@ -118,8 +118,8 @@ export async function buatPdfNota(dok: DokumenNota, usaha: DataUsaha): Promise<F
   })
   let y = yAkhirTabel(k) + 10
 
-  // Ruang untuk terbilang, total, tanda tangan (± 75 mm); bila kurang, pindah halaman.
-  if (y > TINGGI - M - 78) {
+  // Ruang untuk terbilang, total (+ DP & sisa), tanda tangan (± 75–90 mm); bila kurang, pindah halaman.
+  if (y > TINGGI - M - 78 - (dok.dp > 0 ? 15 : 0)) {
     doc.addPage()
     y = M
   }
@@ -150,9 +150,25 @@ export async function buatPdfNota(dok: DokumenNota, usaha: DataUsaha): Promise<F
   doc.text('TOTAL', xTotal, y + 11)
   huruf(16, 'xb')
   doc.text(rupiah(dok.total), KANAN, y + 11, { align: 'right' })
+  let yKanan = y + 16
+  if (dok.dp > 0) {
+    // DP hanya keterangan di nota: total − DP = sisa
+    huruf(10)
+    doc.text('DP (uang muka)', xTotal, y + 18)
+    huruf(10, 'bold')
+    doc.text(`−${rupiah(dok.dp)}`, KANAN, y + 18, { align: 'right' })
+    doc.setDrawColor(...GARIS_TABEL)
+    doc.setLineWidth(0.3)
+    doc.line(xTotal, y + 20.5, KANAN, y + 20.5)
+    huruf(11, 'xb')
+    doc.text('SISA', xTotal, y + 26)
+    huruf(13, 'xb')
+    doc.text(rupiah(dok.total - dok.dp), KANAN, y + 26, { align: 'right' })
+    yKanan = y + 31
+  }
 
   // ---------- Tanda tangan ----------
-  const yTtd = Math.max(yKiri, y + 16) + 22
+  const yTtd = Math.max(yKiri, yKanan) + 22
   const lebarTtd = (ISI - 22) / 2
   ;[
     { judul: `${dok.pihak.label},`, nama: dok.pihak.nama ?? '', x: M },

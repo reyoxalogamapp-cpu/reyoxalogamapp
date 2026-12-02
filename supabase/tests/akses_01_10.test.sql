@@ -106,8 +106,9 @@ select throws_ok($$ select public.nomor_baru('jual') $$, '42501', null,
   'S10: admin tidak bisa memanggil nomor_baru() langsung');
 select throws_ok($$ insert into public.kas_lain (jenis, jumlah) values ('ambil_uang', 1) $$, '42501', null,
   'S10: admin tidak bisa mencatat kas lain');
-select throws_ok($$ insert into public.barang (nama) values ('Seng') $$, '42501', null,
-  'S10: admin tidak bisa menambah jenis logam');
+-- Diubah 0008 (permintaan owner 2026-12-02): admin boleh MENAMBAH jenis logam dari form nota.
+select lives_ok($$ insert into public.barang (nama) values ('Seng') $$,
+  'S10: admin boleh menambah jenis logam (0008)');
 select throws_ok($$ delete from public.customer $$, '42501', null, 'S10: customer tidak bisa dihapus');
 select lives_ok($$ update public.barang set harga_beli = 123000, harga_jual = 126000 where nama = 'Tembaga' $$,
   'S10: admin boleh mengubah harga hari ini');

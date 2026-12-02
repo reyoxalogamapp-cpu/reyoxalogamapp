@@ -8,6 +8,7 @@ import { HasilBox } from '../components/HasilBox'
 import { Ikon } from '../components/Ikon'
 import { IsianPanjang } from '../components/Isian'
 import { KertasA4 } from '../components/KertasA4'
+import { LogamBaru } from '../components/LogamBaru'
 import { LogamCard } from '../components/LogamCard'
 import { Pesan } from '../components/Pesan'
 import { SegmentedTabs } from '../components/SegmentedTabs'
@@ -21,6 +22,7 @@ import { angka, angkaKg, rupiah } from '../lib/format'
 import { pesanGalatData } from '../lib/galatData'
 import {
   beratBersih,
+  cekDp,
   hitungNota,
   hppKeluar,
   hppRata,
@@ -41,6 +43,8 @@ const PILIHAN_JENIS: { nilai: JenisNota; teks: string }[] = [
 ]
 const NAMA_JENIS: Record<JenisNota, string> = { beli: 'Nota Beli', jual: 'Nota Jual', langsung: 'Transaksi Langsung' }
 const MAKS_BARIS = 30
+/** Lebih dari ini: kolom cari muncul & kartu diringkas ("Tampilkan semua") */
+const BATAS_KARTU_LOGAM = 8
 
 interface BarisNota {
   kunci: number
@@ -143,6 +147,13 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
   const [baris, setBarisAsli] = useState<BarisNota[]>([])
   const [pembayaran, setPembayaran] = useState<'tunai' | 'transfer'>('tunai')
   const [catatan, setCatatan] = useState('')
+  // DP (uang muka): hanya keterangan di nota. Langsung: dpBeli = DP ke penjual.
+  const [dp, setDp] = useState<number | null>(null)
+  const [dpBeli, setDpBeli] = useState<number | null>(null)
+  const [cariLogam, setCariLogam] = useState('')
+  const [semuaLogam, setSemuaLogam] = useState(false)
+  /** Dialog logam baru: null = tertutup, teks = nama awal */
+  const [logamBaru, setLogamBaru] = useState<string | null>(null)
   const [galat, setGalat] = useState<string | null>(null)
   const kunci = useRef(1)
   const sedangSimpan = useRef(false)
@@ -167,6 +178,19 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
   })
   const masukan = baris.map(keMasukan)
   const nota = hitungNota(jenis, masukan, stokAwal)
+  const galatDp = (dp ?? 0) > 0 || (dpBeli ?? 0) > 0 ? cekDp(jenis, dp ?? 0, nota.total, dpBeli ?? 0, nota.totalBeli) : null
+
+  // Kartu logam: bila lebih dari 8, bisa dicari dan hanya 8 pertama yang tampil
+  // (logam terpilih selalu ikut) sampai "Tampilkan semua" diketuk, supaya form tidak terdorong jauh.
+  const kataLogam = cariLogam.trim().toLowerCase()
+  const banyakLogam = aktif.length > BATAS_KARTU_LOGAM
+  const dipilih = barangId ?? aktif[0]?.id
+  let tampilLogam = kataLogam ? aktif.filter((x) => x.nama.toLowerCase().includes(kataLogam)) : aktif
+  if (!kataLogam && banyakLogam && !semuaLogam) {
+    const awal = aktif.slice(0, BATAS_KARTU_LOGAM)
+    const terpilih = aktif.find((x) => x.id === dipilih)
+    tampilLogam = terpilih && !awal.includes(terpilih) ? [...awal.slice(0, BATAS_KARTU_LOGAM - 1), terpilih] : awal
+  }
 
   // ----- baris yang sedang diisi -----
   const b = peta.get(barangId ?? aktif[0]?.id ?? -1)
@@ -260,7 +284,7 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
     if (jenis !== 'beli' && !pembeli) return 'Pilih pembeli dulu.'
     if (langsung && penjual!.id === pembeli!.id) return 'Penjual dan pembeli harus orang yang berbeda.'
     if (baris.length === 0) return 'Nota belum berisi barang. Isi berat dan harga, lalu ketuk + Tambah ke Nota.'
-    return nota.galat
+    return nota.galat ?? galatDp
   }
 
   function simpan() {
@@ -279,6 +303,8 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
         pembeli_id: jenis !== 'beli' ? pembeli!.id : null,
         pembayaran,
         catatan: catatan.trim() || null,
+        dp: dp ?? 0,
+        ...(langsung ? { dp_beli: dpBeli ?? 0 } : {}),
         items: baris.map((r) => ({
           barang_id: r.barangId,
           kotor_kg: r.kotor,
@@ -298,11 +324,15 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
   }
 
   const kepada = jenis === 'beli' ? penjual : pembeli
-  const ringkas = `${langsung ? 'Untung · ' : ''}${baris.length} barang · ${angkaKg(nota.totalBerat)} kg`
+  const ringkas = `${langsung ? 'Untung · ' : ''}${baris.length} barang · ${angkaKg(nota.totalBerat)} kg${!langsung && (dp ?? 0) > 0 ? ` · DP ${angka(dp ?? 0)}` : ''}`
   const totalLabel = langsung ? rupiah(nota.untung ?? 0) : rupiah(nota.total)
   const teksSimpan = simpanNota.isPending ? 'Menyimpan…' : langsung ? 'Simpan 2 Nota' : 'Simpan Nota'
   const sibuk = simpanNota.isPending || simpanNota.isSuccess
   const pesanGalat = galat && <Pesan varian="galat">{galat}</Pesan>
+
+  /** "Sisa Rp …" di bawah kolom DP (total − DP) */
+  const keteranganDp = (n: number | null, total: number) =>
+    (n ?? 0) > 0 ? <span className="text-[12px] font-semibold text-teks-2 tabular-nums">Sisa {rupiah(Math.max(total - (n ?? 0), 0))}</span> : undefined
 
   const hargaTerakhir = (nilai: number, sekarang: number | null, pakai: (n: number) => void) =>
     nilai > 0 && sekarang !== nilai ? (
@@ -316,8 +346,29 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
       </button>
     ) : undefined
 
+  const dialogLogamBaru = (
+    <LogamBaru
+      namaAwal={logamBaru}
+      barang={barang}
+      onTutup={() => setLogamBaru(null)}
+      onTersimpan={(id) => {
+        setLogamBaru(null)
+        setCariLogam('')
+        pilihBarang(id)
+      }}
+    />
+  )
+
   if (aktif.length === 0) {
-    return <Pesan varian="info">Belum ada jenis logam aktif. Tambahkan di Pengaturan → Jenis logam.</Pesan>
+    return (
+      <div className="flex flex-col gap-3">
+        <Pesan varian="info">Belum ada jenis logam aktif.</Pesan>
+        <Tombol varian="kedua" onClick={() => setLogamBaru('')}>
+          + Tambah jenis logam
+        </Tombol>
+        {dialogLogamBaru}
+      </div>
+    )
   }
 
   return (
@@ -337,18 +388,71 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
           )}
         </section>
 
-        <section aria-label="Pilih jenis logam" className="grid grid-cols-2 gap-2 tablet:grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
-          {aktif.map((x) => (
-            <LogamCard
-              key={x.id}
-              nama={x.nama}
-              stokKg={stokAwal.get(x.id)!.kg}
-              hpp={x.hpp}
-              terpilih={x.id === b?.id}
-              onPilih={() => pilihBarang(x.id)}
-            />
-          ))}
+        <section aria-label="Pilih jenis logam" className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[13px] font-bold text-teks-3">Jenis logam</span>
+            <button
+              type="button"
+              onClick={() => setLogamBaru(kataLogam && tampilLogam.length === 0 ? cariLogam.trim() : '')}
+              className="flex min-h-11 cursor-pointer items-center border-0 bg-transparent px-1 font-sans text-[13px] font-bold text-emas-tua underline underline-offset-4"
+            >
+              + Logam baru
+            </button>
+          </div>
+          {banyakLogam && (
+            <div>
+              <label htmlFor="cari-logam" className="sr-only">
+                Cari jenis logam
+              </label>
+              <input
+                id="cari-logam"
+                type="search"
+                autoComplete="off"
+                placeholder="Cari logam…"
+                value={cariLogam}
+                onChange={(e) => setCariLogam(e.target.value)}
+                className="h-11 w-full rounded-tombol border border-garis-2 bg-putih px-3 font-sans text-[15px] text-teks placeholder:text-teks-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emas-tua"
+              />
+            </div>
+          )}
+          {tampilLogam.length === 0 ? (
+            <div className="flex flex-col items-start gap-1 rounded-[14px] border-2 border-dashed border-garis-2 bg-putih px-3 py-2.5">
+              <span className="text-[14px] text-teks-2">Tidak ada logam “{cariLogam.trim()}”.</span>
+              <button
+                type="button"
+                onClick={() => setLogamBaru(cariLogam.trim())}
+                className="flex min-h-11 cursor-pointer items-center border-0 bg-transparent p-0 text-left font-sans text-[14px] font-bold text-emas-tua underline underline-offset-4"
+              >
+                + Tambah “{cariLogam.trim()}” sebagai logam baru
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3 tablet:grid-cols-[repeat(auto-fill,minmax(140px,1fr))]">
+              {tampilLogam.map((x) => (
+                <LogamCard
+                  key={x.id}
+                  nama={x.nama}
+                  stokKg={stokAwal.get(x.id)?.kg ?? 0}
+                  hpp={x.hpp}
+                  terpilih={x.id === b?.id}
+                  onPilih={() => pilihBarang(x.id)}
+                />
+              ))}
+            </div>
+          )}
+          {banyakLogam && !kataLogam && (
+            <button
+              type="button"
+              aria-expanded={semuaLogam}
+              onClick={() => setSemuaLogam((s) => !s)}
+              className="flex min-h-11 cursor-pointer items-center gap-1 self-start border-0 bg-transparent px-1 font-sans text-[13px] font-bold text-emas-tua underline underline-offset-4"
+            >
+              {semuaLogam ? 'Tampilkan lebih sedikit' : `Tampilkan semua ${aktif.length} logam`}
+              <Ikon nama={semuaLogam ? 'naik' : 'turun'} ukuran={16} tebal={2} />
+            </button>
+          )}
         </section>
+        {dialogLogamBaru}
 
         <section aria-label="Berat dan harga" className="flex flex-col gap-3 rounded-kartu bg-putih p-3.5 tablet:p-4">
           <div className="grid grid-cols-2 gap-2.5">
@@ -453,6 +557,60 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
           )}
         </section>
 
+        <section aria-label="DP (uang muka)" className="flex flex-col gap-2 rounded-kartu bg-putih p-3.5 tablet:p-4">
+          {langsung ? (
+            <div className="grid grid-cols-2 gap-2.5">
+              <AngkaInput
+                id="dp-pembeli"
+                label="DP dari pembeli (Rp)"
+                jenis="rp"
+                nilai={dp}
+                onUbah={(n) => {
+                  setDp(n)
+                  setGalat(null)
+                }}
+                satuan={false}
+                placeholder="0"
+                keterangan={keteranganDp(dp, nota.total)}
+              />
+              <AngkaInput
+                id="dp-penjual"
+                label="DP ke penjual (Rp)"
+                jenis="rp"
+                nilai={dpBeli}
+                onUbah={(n) => {
+                  setDpBeli(n)
+                  setGalat(null)
+                }}
+                satuan={false}
+                placeholder="0"
+                keterangan={keteranganDp(dpBeli, nota.totalBeli)}
+              />
+            </div>
+          ) : (
+            <AngkaInput
+              id="dp"
+              label={jenis === 'beli' ? 'DP ke penjual (Rp)' : 'DP dari pembeli (Rp)'}
+              jenis="rp"
+              nilai={dp}
+              onUbah={(n) => {
+                setDp(n)
+                setGalat(null)
+              }}
+              satuan={false}
+              placeholder="0"
+              keterangan={keteranganDp(dp, nota.total)}
+            />
+          )}
+          {galatDp ? (
+            <p role="alert" className="m-0 text-[13px] font-bold text-merah">
+              {galatDp}
+            </p>
+          ) : (
+            <p className="m-0 text-[12px] text-teks-2">Boleh kosong. DP dan sisa tercetak di nota.</p>
+          )}
+        </section>
+
         <details className="group rounded-kartu bg-putih px-3.5">
           <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 font-bold [&::-webkit-details-marker]:hidden">
             Lainnya
@@ -532,6 +690,7 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
             }))}
             totalBerat={nota.totalBerat}
             total={nota.total}
+            dp={galatDp ? 0 : (dp ?? 0)}
           />
         </div>
         {langsung && (

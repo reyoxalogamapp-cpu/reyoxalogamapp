@@ -298,6 +298,8 @@ export type Database = {
           dibatalkan_pada: string | null
           dibuat_oleh: string
           dibuat_pada: string
+          dp: number
+          dp_beli: number
           id: number
           jenis: string
           nomor: string
@@ -317,6 +319,8 @@ export type Database = {
           dibatalkan_pada?: string | null
           dibuat_oleh: string
           dibuat_pada?: string
+          dp?: number
+          dp_beli?: number
           id?: never
           jenis: string
           nomor: string
@@ -336,6 +340,8 @@ export type Database = {
           dibatalkan_pada?: string | null
           dibuat_oleh?: string
           dibuat_pada?: string
+          dp?: number
+          dp_beli?: number
           id?: never
           jenis?: string
           nomor?: string

@@ -19,12 +19,14 @@ export function useBarang() {
   })
 }
 
-/** Tambah jenis logam (owner). */
+/** Tambah jenis logam (owner & admin, 0008). Mengembalikan id logam baru. */
 export function useTambahBarang() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (isi: { nama: string; warna: string; urutan: number }) => {
-      pastikanTersimpan(await supabase.from('barang').insert(isi).select('id'))
+    mutationFn: async (isi: { nama: string; warna: string; urutan: number }): Promise<number> => {
+      const hasil = await supabase.from('barang').insert(isi).select('id')
+      pastikanTersimpan(hasil)
+      return hasil.data![0].id
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: KUNCI }),
   })

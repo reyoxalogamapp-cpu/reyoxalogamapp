@@ -11,6 +11,10 @@ export interface IsiSimpanNota {
   pembeli_id: number | null
   pembayaran: 'tunai' | 'transfer'
   catatan: string | null
+  /** DP (uang muka), Rupiah bulat; 0 = tanpa DP. Hanya keterangan di nota. */
+  dp: number
+  /** Khusus langsung: DP ke penjual */
+  dp_beli?: number
   items: { barang_id: number; kotor_kg: number; potongan_kg: number; harga: number; harga_beli?: number }[]
 }
 

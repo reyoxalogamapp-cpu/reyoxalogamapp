@@ -308,3 +308,17 @@ export function hitungRingkasan(m: MasukanRingkasan): Ringkasan {
   const totalModalLaba = modalAwal + m.tambahModal - m.ambilUang + laba
   return { laba, kasAkhir, modalAwal, totalHarta, totalModalLaba, seimbang: totalHarta === totalModalLaba }
 }
+
+// ---------------------------------------------------------------- DP (uang muka)
+
+/**
+ * DP hanya keterangan di nota (total − DP = sisa); kas & laporan tetap menghitung total penuh.
+ * Aturan & pesan sama dengan simpan_nota (0008): DP tidak boleh lebih dari total.
+ * `dpBeli` khusus transaksi langsung (DP ke penjual, dibanding total nota beli).
+ */
+export function cekDp(jenis: JenisNota, dp: number, total: number, dpBeli = 0, totalBeli = 0): string | null {
+  if (dp < 0 || dpBeli < 0) return 'DP tidak boleh minus'
+  if (dp > total) return jenis === 'beli' ? 'DP ke penjual tidak boleh lebih dari total nota' : 'DP dari pembeli tidak boleh lebih dari total nota'
+  if (jenis === 'langsung' && dpBeli > totalBeli) return 'DP ke penjual tidak boleh lebih dari total nota beli'
+  return null
+}

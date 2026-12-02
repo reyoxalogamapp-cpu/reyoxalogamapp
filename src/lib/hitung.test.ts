@@ -5,6 +5,7 @@ import {
   beratBersih,
   hitungAudit,
   ringkasAudit,
+  cekDp,
   hitungNota,
   hitungRingkasan,
   hppKeluar,
@@ -266,5 +267,22 @@ describe('ringkasAudit — layar Audit (S6)', () => {
       { stok: { kg: 10, nilai: 100000 }, hpp: 10000, fisik: 10.2 },
     ])
     expect(r.selisihKg).toBe(0.3)
+  })
+})
+
+describe('DP (uang muka) — aturan sama dengan simpan_nota', () => {
+  it('DP boleh kosong (0) atau sama dengan total', () => {
+    expect(cekDp('beli', 0, 2189000)).toBeNull()
+    expect(cekDp('beli', 2189000, 2189000)).toBeNull()
+    expect(cekDp('jual', 500000, 7245000)).toBeNull()
+  })
+  it('DP lebih dari total ditolak dengan pesan sesuai jenis', () => {
+    expect(cekDp('beli', 2189001, 2189000)).toBe('DP ke penjual tidak boleh lebih dari total nota')
+    expect(cekDp('jual', 8000000, 7245000)).toBe('DP dari pembeli tidak boleh lebih dari total nota')
+    expect(cekDp('langsung', 6000000, 5040000)).toBe('DP dari pembeli tidak boleh lebih dari total nota')
+  })
+  it('transaksi langsung: DP ke penjual dibanding total nota beli', () => {
+    expect(cekDp('langsung', 1000000, 5040000, 4800000, 4800000)).toBeNull()
+    expect(cekDp('langsung', 1000000, 5040000, 4800001, 4800000)).toBe('DP ke penjual tidak boleh lebih dari total nota beli')
   })
 })

@@ -27,6 +27,8 @@ export interface KertasA4Props {
   baris: BarisKertas[]
   totalBerat: number
   total: number
+  /** DP (uang muka); 0 = tanpa DP. Bila ada, tercetak DP dan SISA (total − DP) di bawah TOTAL. */
+  dp?: number
   /** Nota dibatalkan: cap "DIBATALKAN" merah miring (SPEC 7 & 9) */
   batal?: boolean
 }
@@ -43,7 +45,7 @@ const pt = (n: number) => mm(n * 0.3528)
  * kotak penjual/pembeli & pembayaran, tabel, terbilang, total, tanda tangan.
  * Ukuran mengikuti lebar wadah, seperti kertas yang dikecilkan. Untung tidak pernah tercetak.
  */
-export function KertasA4({ usaha, judul, nomor, waktu, pihak, pembayaran, dicatatOleh, baris, totalBerat, total, batal = false }: KertasA4Props) {
+export function KertasA4({ usaha, judul, nomor, waktu, pihak, pembayaran, dicatatOleh, baris, totalBerat, total, dp = 0, batal = false }: KertasA4Props) {
   const alamat = tanpaContoh(usaha.alamat).trim()
   const wa = tanpaContoh(usaha.wa).trim()
   const kosong = Math.max(0, BARIS_MINIMAL - baris.length)
@@ -206,6 +208,22 @@ export function KertasA4({ usaha, judul, nomor, waktu, pihak, pembayaran, dicata
                 {rupiah(total)}
               </span>
             </div>
+            {dp > 0 && (
+              <>
+                <div className="flex items-baseline justify-between" style={{ paddingTop: mm(2.5), fontSize: pt(10) }}>
+                  <span>DP (uang muka)</span>
+                  <span className="font-bold">−{rupiah(dp)}</span>
+                </div>
+                <div className="flex items-baseline justify-between border-garis-2" style={{ borderTopWidth: mm(0.3), marginTop: mm(1.5), paddingTop: mm(1.5) }}>
+                  <span className="font-extrabold" style={{ fontSize: pt(11) }}>
+                    SISA
+                  </span>
+                  <span className="font-extrabold" style={{ fontSize: pt(13) }}>
+                    {rupiah(total - dp)}
+                  </span>
+                </div>
+              </>
+            )}
           </div>
         </div>
 

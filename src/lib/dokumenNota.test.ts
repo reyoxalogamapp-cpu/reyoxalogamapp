@@ -22,6 +22,8 @@ const NB: NotaTersimpan = {
   total_berat: 41,
   total: 2189000,
   total_beli: 0,
+  dp: 0,
+  dp_beli: 0,
   penjual: { nama: 'Pak Slamet', no_hp: '0813-1111-2222', alamat: 'Desa Sukamaju' },
   pembeli: null,
   nota_item: [item(2, 'Aluminium', 30, 1, 25000, 725000), item(1, 'Tembaga', 12.5, 0.5, 122000, 1464000)],
@@ -36,6 +38,8 @@ const NL: NotaTersimpan = {
   total_berat: 40,
   total: 5040000,
   total_beli: 4800000,
+  dp: 0,
+  dp_beli: 0,
   penjual: { nama: 'Pak Darto', no_hp: null, alamat: null },
   pembeli: { nama: 'Pabrik C', no_hp: null, alamat: 'Kawasan Industri' },
   nota_item: [item(1, 'Tembaga', 40, 0, 126000, 5040000, 120000, 4800000)],
@@ -69,6 +73,14 @@ describe('dokumenNota (SPEC 9)', () => {
       expect(JSON.stringify(d)).not.toMatch(/untung/i)
       expect(JSON.stringify(d)).not.toContain('240000')
     }
+  })
+
+  it('DP: tanpa DP = 0; langsung → DP dari pembeli di nota jual, DP ke penjual di nota beli', () => {
+    expect(dokumenNota(NB, 'Bu Owner').dp).toBe(0)
+    expect(dokumenNota({ ...NB, dp: 500000 }, 'Bu Owner').dp).toBe(500000)
+    const nl = { ...NL, dp: 1000000, dp_beli: 2000000 }
+    expect(dokumenNota(nl, 'Bu Owner', 'jual').dp).toBe(1000000)
+    expect(dokumenNota(nl, 'Bu Owner', 'beli').dp).toBe(2000000)
   })
 
   it('nota batal ditandai', () => {

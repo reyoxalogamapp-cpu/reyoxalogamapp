@@ -220,10 +220,19 @@ function InfoNota({ n, pencatat, owner }: { n: Nota; pencatat: string; owner: bo
   baris.push(['Pembayaran', n.pembayaran === 'transfer' ? 'Transfer' : 'Tunai'])
   baris.push(['Dicatat oleh', pencatat])
   baris.push(['Berat bersih', `${angkaKg(n.total_berat)} kg`])
+  // DP hanya keterangan di nota: sisa = total − DP (kas & laporan tetap menghitung total penuh)
+  const dp = (label: string, nilai: number, total: number) =>
+    nilai > 0 ? baris.push([`DP ${label}`, rupiah(nilai)], [`Sisa ${label}`, rupiah(total - nilai)]) : 0
   if (jenis === 'langsung') {
-    baris.push(['Tagih ke pembeli', rupiah(n.total)], ['Bayar ke penjual', rupiah(n.total_beli)])
+    baris.push(['Tagih ke pembeli', rupiah(n.total)])
+    dp('dari pembeli', n.dp, n.total)
+    baris.push(['Bayar ke penjual', rupiah(n.total_beli)])
+    dp('ke penjual', n.dp_beli, n.total_beli)
     if (owner) baris.push(['Untung', <span className="text-hijau">{rupiah(n.untung)}</span>])
-  } else baris.push(['Total', rupiah(n.total)])
+  } else {
+    baris.push(['Total', rupiah(n.total)])
+    dp(jenis === 'beli' ? 'ke penjual' : 'dari pembeli', n.dp, n.total)
+  }
   if (n.catatan) baris.push(['Catatan', n.catatan])
 
   return (

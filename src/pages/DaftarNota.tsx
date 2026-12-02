@@ -167,6 +167,7 @@ export default function DaftarNota() {
                         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                           <strong className="text-[16px] font-extrabold">{n.nomor}</strong>
                           <span className="text-[12px] font-semibold text-teks-2">{NAMA_JENIS[n.jenis as JenisNota]}</span>
+                          {(n.dp > 0 || n.dp_beli > 0) && <Badge varian="emas">DP</Badge>}
                           {batal && <Badge varian="merah">Dibatalkan</Badge>}
                         </span>
                         <strong className={`shrink-0 text-[16px] font-extrabold tabular-nums ${batal ? 'text-teks-2 line-through' : ''}`}>
@@ -228,7 +229,12 @@ export default function DaftarNota() {
                             {n.jenis === 'langsung' && !batal ? rupiah(n.untung) : ''}
                           </td>
                         )}
-                        <td className="px-3 py-2.5">{batal ? <Badge varian="merah">Dibatalkan</Badge> : <Badge varian="hijau">Aktif</Badge>}</td>
+                        <td className="px-3 py-2.5">
+                          <span className="flex flex-wrap gap-1">
+                            {batal ? <Badge varian="merah">Dibatalkan</Badge> : <Badge varian="hijau">Aktif</Badge>}
+                            {(n.dp > 0 || n.dp_beli > 0) && <Badge varian="emas">DP</Badge>}
+                          </span>
+                        </td>
                       </tr>
                     )
                   })}
