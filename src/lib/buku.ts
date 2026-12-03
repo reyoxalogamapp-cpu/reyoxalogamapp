@@ -123,6 +123,51 @@ export function susunBukuStok(
   })
 }
 
+/** Jumlah berat tanpa galat pecahan (0,1 + 0,2 = 0,3). */
+export function jumlahKg(daftar: number[]): number {
+  return Number(daftar.reduce((s, x) => s + persepuluh(x), 0n)) / 10
+}
+
+/** Rekap satu logam sebulan untuk pilihan "Semua logam": awal + masuk − keluar = sisa. */
+export interface RekapLogam {
+  barangId: number
+  nama: string
+  warna: string
+  awal: number
+  masuk: number
+  keluar: number
+  sisa: number
+  nilai: number
+}
+
+export function rekapStok(buku: BukuLogam[]): RekapLogam[] {
+  return buku.map((b) => ({
+    barangId: b.barangId,
+    nama: b.nama,
+    warna: b.warna,
+    awal: b.awal.kg,
+    masuk: jumlahKg(b.baris.map((x) => x.masuk)),
+    keluar: jumlahKg(b.baris.map((x) => x.keluar)),
+    sisa: b.akhir.kg,
+    nilai: b.akhir.nilai,
+  }))
+}
+
+export interface BarisGabungan extends BarisBuku {
+  barangId: number
+  nama: string
+  warna: string
+}
+
+/** Keluar-masuk gudang semua logam dalam satu daftar, urut seperti tercatat (id mutasi). Tanpa baris "Saldo awal". */
+export function gabungMutasi(buku: BukuLogam[]): BarisGabungan[] {
+  return buku
+    .flatMap((b) =>
+      b.baris.filter((x) => x.kunci !== 'awal').map((x) => ({ ...x, barangId: b.barangId, nama: b.nama, warna: b.warna })),
+    )
+    .sort((a, b) => Number(a.kunci) - Number(b.kunci))
+}
+
 /** HPP untuk teks: 120000 → "120.000"; 120093.21 → "120.093,21" */
 export function teksHpp(hpp: number): string {
   return Number.isInteger(hpp) ? angka(hpp) : angkaDuaDesimal(hpp)

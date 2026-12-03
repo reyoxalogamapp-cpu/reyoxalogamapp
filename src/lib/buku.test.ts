@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   barisKas,
   barisNeraca,
+  gabungMutasi,
+  jumlahKg,
   keteranganMutasi,
   nadaAngka,
   namaFileBuku,
+  rekapStok,
   rumusNilaiStok,
   susunBukuStok,
   tanggalNeraca,
@@ -132,6 +135,27 @@ describe('buku stok (SPEC 5.2)', () => {
   it('logam nonaktif hanya tampil bila masih ada stok atau keluar-masuk', () => {
     expect(susunBukuStok(barang, new Map(), [], '2026-11').map((b) => b.nama)).toEqual(['Tembaga', 'Aluminium'])
     expect(susunBukuStok(barang, new Map([[3, { kg: 2, nilai: 100 }]]), [], '2026-11').map((b) => b.nama)).toContain('Timah')
+  })
+  it('semua logam: rekap awal/masuk/keluar/sisa per logam + daftar gabungan urut id', () => {
+    const awal = new Map([[1, { kg: 180, nilai: 21600000 }]])
+    const m = [
+      mut({ id: 12, barang_id: 1, sumber: 'nota_jual', keluar_kg: 60, sisa_kg: 165, sisa_nilai: 19800000, nota: nota('NJ-0005') }),
+      mut({ id: 11, barang_id: 2, sumber: 'nota_beli', masuk_kg: 0.1, sisa_kg: 0.1, sisa_nilai: 1500, nota: nota('NB-0005') }),
+      mut({ id: 13, barang_id: 2, sumber: 'nota_beli', masuk_kg: 0.2, sisa_kg: 0.3, sisa_nilai: 4500, nota: nota('NB-0006') }),
+      mut({ id: 10, barang_id: 1, sumber: 'nota_beli', masuk_kg: 45, sisa_kg: 225, sisa_nilai: 27000000, nota: nota('NB-0004') }),
+    ]
+    const buku = susunBukuStok(barang, awal, m, '2026-11')
+    expect(rekapStok(buku).map((r) => [r.nama, r.awal, r.masuk, r.keluar, r.sisa, r.nilai])).toEqual([
+      ['Tembaga', 180, 45, 60, 165, 19800000],
+      ['Aluminium', 0, 0.3, 0, 0.3, 4500],
+    ])
+    expect(gabungMutasi(buku).map((x) => [x.kunci, x.nama, x.keterangan])).toEqual([
+      ['10', 'Tembaga', 'NB-0004 · Pak Slamet'],
+      ['11', 'Aluminium', 'NB-0005 · Pak Slamet'],
+      ['12', 'Tembaga', 'NJ-0005 · Pabrik C'],
+      ['13', 'Aluminium', 'NB-0006 · Pak Slamet'],
+    ])
+    expect(jumlahKg([0.1, 0.2])).toBe(0.3)
   })
   it('nilai stok: "245,5 kg × HPP Rp 120.000"; HPP pecahan 2 desimal; kosong', () => {
     expect(rumusNilaiStok({ kg: 245.5, nilai: 29460000 })).toBe('245,5 kg × HPP Rp 120.000')

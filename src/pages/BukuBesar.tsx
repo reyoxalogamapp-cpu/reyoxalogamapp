@@ -22,8 +22,11 @@ import { usePengaturan } from '../hooks/queries/pengaturan'
 import {
   barisKas,
   barisNeraca,
+  gabungMutasi,
+  jumlahKg,
   nadaAngka,
   namaFileBuku,
+  rekapStok,
   rumusNilaiStok,
   tanggalNeraca,
   teksRumusLaba,
@@ -31,9 +34,8 @@ import {
   type BukuLogam,
   type RingkasanBulan,
 } from '../lib/buku'
-import { angka, angkaKg, rupiah } from '../lib/format'
+import { angka, angkaKg, kg, rupiah } from '../lib/format'
 import { pesanGalatData } from '../lib/galatData'
-import { hppRata } from '../lib/hitung'
 import { kirimPdf, unduhFile } from '../lib/pdf/bagikan'
 import type { DataUsaha } from '../lib/pdf/dasarPdf'
 import {
@@ -188,14 +190,22 @@ export default function BukuBesar() {
                 buku={semua}
                 bulan={bulan}
                 logamId={logamId}
-                onPilih={(id) => ubah({ logam: String(id) })}
+                onPilih={(id) => ubah({ logam: id == null ? null : String(id) })}
                 tombolPdf={tombolPdf}
               />
             )}
           </DataTerisi>
         ) : (
           <DataTerisi query={ringkasan}>
-            {(r) => <TabKas r={r} bulan={bulan} tanggalMulai={pengaturan.data?.tanggal_mulai ?? null} tombolPdf={tombolPdf} />}
+            {(r) => (
+              <TabKas
+                r={r}
+                bulan={bulan}
+                tanggalMulai={pengaturan.data?.tanggal_mulai ?? null}
+                onRincianStok={() => ubah({ tab: null, logam: null })}
+                tombolPdf={tombolPdf}
+              />
+            )}
           </DataTerisi>
         )}
       </div>
@@ -216,16 +226,17 @@ function TabStok({
 }: {
   buku: BukuLogam[]
   bulan: string
+  /** null = Semua logam */
   logamId: number | null
-  onPilih: (id: number) => void
+  onPilih: (id: number | null) => void
   tombolPdf: ReactNode
 }) {
   const [cari, setCari] = useState('')
   const [semua, setSemua] = useState(false)
   if (buku.length === 0)
     return <p className="m-0 rounded-kartu bg-putih p-4 text-[14px] text-teks-2">Belum ada jenis logam. Tambahkan di Pengaturan → Jenis logam.</p>
-  const b = buku.find((x) => x.barangId === logamId) ?? buku[0]
-  const kosong = hppRata(b.akhir) == null
+  // Logam terpilih; tidak dipilih (atau tidak ada di bulan ini) = Semua logam
+  const b = logamId == null ? null : (buku.find((x) => x.barangId === logamId) ?? null)
 
   // Pilihan logam ringkas: bila banyak, bisa dicari dan hanya 8 pertama tampil (yang terpilih ikut)
   const kata = cari.trim().toLowerCase()
@@ -233,8 +244,14 @@ function TabStok({
   let chip = kata ? buku.filter((x) => x.nama.toLowerCase().includes(kata)) : buku
   if (!kata && banyak && !semua) {
     const awal = buku.slice(0, BATAS_CHIP)
-    chip = awal.includes(b) ? awal : [...awal.slice(0, BATAS_CHIP - 1), b]
+    chip = !b || awal.includes(b) ? awal : [...awal.slice(0, BATAS_CHIP - 1), b]
   }
+  const gayaChip = (aktif: boolean) =>
+    `flex min-h-11 max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-3 font-sans text-[13px] ${
+      aktif ? 'border-emas bg-emas-gradasi font-bold text-hitam' : 'border-garis-2 bg-putih font-semibold text-teks-3 hover:bg-latar'
+    }`
+  const totalNilai = buku.reduce((s, x) => s + x.akhir.nilai, 0)
+  const totalKg = jumlahKg(buku.map((x) => x.akhir.kg))
   return (
     <div className={KOLOM}>
       <div className="flex min-w-0 flex-col gap-3">
@@ -255,24 +272,17 @@ function TabStok({
           </div>
         )}
         <div role="group" aria-label="Pilih logam" className="flex flex-wrap gap-1.5">
-          {chip.length === 0 && <p className="m-0 text-[14px] text-teks-2">Tidak ada logam “{cari.trim()}”.</p>}
-          {chip.map((x) => {
-            const aktif = x.barangId === b.barangId
-            return (
-              <button
-                key={x.barangId}
-                type="button"
-                aria-pressed={aktif}
-                onClick={() => onPilih(x.barangId)}
-                className={`flex min-h-11 max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-3 font-sans text-[13px] ${
-                  aktif ? 'border-emas bg-emas-gradasi font-bold text-hitam' : 'border-garis-2 bg-putih font-semibold text-teks-3 hover:bg-latar'
-                }`}
-              >
-                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: x.warna }} />
-                <span className="truncate">{x.nama}</span>
-              </button>
-            )
-          })}
+          <button type="button" aria-pressed={b == null} onClick={() => onPilih(null)} className={gayaChip(b == null)}>
+            <Ikon nama="kotak" ukuran={15} tebal={2} />
+            Semua logam
+          </button>
+          {chip.map((x) => (
+            <button key={x.barangId} type="button" aria-pressed={x === b} onClick={() => onPilih(x.barangId)} className={gayaChip(x === b)}>
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: x.warna }} />
+              <span className="truncate">{x.nama}</span>
+            </button>
+          ))}
+          {chip.length === 0 && <p className="m-0 flex min-h-11 items-center text-[14px] text-teks-2">Tidak ada logam “{cari.trim()}”.</p>}
         </div>
         {banyak && !kata && (
           <button
@@ -286,59 +296,16 @@ function TabStok({
           </button>
         )}
 
-        <section aria-label={`Kartu stok ${b.nama}`} className="rounded-kartu border border-garis bg-putih px-3 pt-1 pb-1.5 shadow-tipis">
-          <table className="w-full table-fixed border-collapse text-[13px] tabular-nums">
-            <colgroup>
-              <col className="w-[37%]" />
-              <col className="w-[20%]" />
-              <col className="w-[20%]" />
-              <col className="w-[23%]" />
-            </colgroup>
-            <thead>
-              <tr className="text-[12px] font-bold text-teks-2">
-                <th scope="col" className="py-2.5 pr-1 text-left">
-                  Tanggal · nota
-                </th>
-                <th scope="col" className="px-1 py-2.5 text-right">
-                  Masuk
-                </th>
-                <th scope="col" className="px-1 py-2.5 text-right">
-                  Keluar
-                </th>
-                <th scope="col" className="py-2.5 pl-1 text-right">
-                  Sisa kg
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {b.baris.map((x) => (
-                <tr key={x.kunci} className="border-t border-garis">
-                  <td className="py-2.5 pr-1">
-                    <span className="block font-bold">{tanggalHariBulan(x.tanggal)}</span>
-                    <span className="block text-[12px] break-words text-teks-2">{x.keterangan}</span>
-                  </td>
-                  <td className="px-1 py-2.5 text-right font-bold text-hijau">{x.masuk ? `+${angkaKg(x.masuk)}` : '—'}</td>
-                  <td className="px-1 py-2.5 text-right font-bold text-merah">{x.keluar ? `−${angkaKg(x.keluar)}` : '—'}</td>
-                  <td className="py-2.5 pl-1 text-right font-extrabold">{angkaKg(x.sisa)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {b.baris.length <= 1 && (
-            <p className="m-0 border-t border-garis py-2.5 text-[12px] text-teks-2">
-              Belum ada barang {b.nama} masuk atau keluar di {namaBulan(bulan)}.
-            </p>
-          )}
-        </section>
+        {b ? <KartuStok b={b} bulan={bulan} /> : <SemuaLogam buku={buku} bulan={bulan} onPilih={onPilih} />}
       </div>
 
       <div className="flex min-w-0 flex-col gap-3">
         <div className="flex items-center justify-between gap-2.5 rounded-kartu bg-krem px-4 py-3.5">
           <div className="flex min-w-0 flex-col text-[12px] text-emas-gelap">
-            <span>Nilai stok {b.nama}</span>
-            <span className="tabular-nums">{kosong ? 'Stok kosong' : rumusNilaiStok(b.akhir)}</span>
+            <span>{b ? `Nilai stok ${b.nama}` : 'Nilai stok semua logam'}</span>
+            <span className="tabular-nums">{b ? rumusNilaiStok(b.akhir) : `${kg(totalKg)} · ${buku.length} jenis logam`}</span>
           </div>
-          <span className="shrink-0 text-[18px] font-extrabold text-emas-gelap tabular-nums">{rupiah(b.akhir.nilai)}</span>
+          <span className="shrink-0 text-[18px] font-extrabold text-emas-gelap tabular-nums">{rupiah(b ? b.akhir.nilai : totalNilai)}</span>
         </div>
         <p className="m-0 text-[12px] leading-normal text-teks-2">
           Transaksi langsung tidak masuk buku stok karena barang tidak lewat gudang. Untungnya tercatat di Audit &amp; keuntungan.
@@ -346,6 +313,194 @@ function TabStok({
         {tombolPdf}
       </div>
     </div>
+  )
+}
+
+const KOLOM_KG = (
+  <colgroup>
+    <col className="w-[37%]" />
+    <col className="w-[20%]" />
+    <col className="w-[20%]" />
+    <col className="w-[23%]" />
+  </colgroup>
+)
+
+function KepalaKg({ judul }: { judul: string }) {
+  return (
+    <tr className="text-[12px] font-bold text-teks-2">
+      <th scope="col" className="py-2.5 pr-1 text-left">
+        {judul}
+      </th>
+      <th scope="col" className="px-1 py-2.5 text-right">
+        Masuk
+      </th>
+      <th scope="col" className="px-1 py-2.5 text-right">
+        Keluar
+      </th>
+      <th scope="col" className="py-2.5 pl-1 text-right">
+        Sisa kg
+      </th>
+    </tr>
+  )
+}
+
+/** Sel Masuk (+hijau) dan Keluar (−merah); kosong = "—". */
+function SelKg({ masuk, keluar }: { masuk: number; keluar: number }) {
+  return (
+    <>
+      <td className={`px-1 py-2.5 text-right font-bold ${masuk ? 'text-hijau' : 'text-teks-2'}`}>{masuk ? `+${angkaKg(masuk)}` : '—'}</td>
+      <td className={`px-1 py-2.5 text-right font-bold ${keluar ? 'text-merah' : 'text-teks-2'}`}>{keluar ? `−${angkaKg(keluar)}` : '—'}</td>
+    </>
+  )
+}
+
+/** Kartu stok satu logam: saldo awal lalu keluar-masuk bulan ini. */
+function KartuStok({ b, bulan }: { b: BukuLogam; bulan: string }) {
+  return (
+    <section aria-label={`Kartu stok ${b.nama}`} className="rounded-kartu border border-garis bg-putih px-3 pt-1 pb-1.5 shadow-tipis">
+      <table className="w-full table-fixed border-collapse text-[13px] tabular-nums">
+        {KOLOM_KG}
+        <thead>
+          <KepalaKg judul="Tanggal · nota" />
+        </thead>
+        <tbody>
+          {b.baris.map((x) => (
+            <tr key={x.kunci} className="border-t border-garis">
+              <td className="py-2.5 pr-1">
+                <span className="block font-bold">{tanggalHariBulan(x.tanggal)}</span>
+                <span className="block text-[12px] break-words text-teks-2">{x.keterangan}</span>
+              </td>
+              <SelKg masuk={x.masuk} keluar={x.keluar} />
+              <td className="py-2.5 pl-1 text-right font-extrabold">{angkaKg(x.sisa)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {b.baris.length <= 1 && (
+        <p className="m-0 border-t border-garis py-2.5 text-[12px] text-teks-2">
+          Belum ada barang {b.nama} masuk atau keluar di {namaBulan(bulan)}.
+        </p>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Semua logam: rekap per logam (awal, masuk, keluar, sisa) lalu semua keluar-masuk gudang
+ * bulan ini dalam satu daftar. Keduanya blok pendek yang bisa di-scroll.
+ */
+function SemuaLogam({ buku, bulan, onPilih }: { buku: BukuLogam[]; bulan: string; onPilih: (id: number) => void }) {
+  const rekap = rekapStok(buku)
+  const gabung = gabungMutasi(buku)
+  const total = (k: 'awal' | 'masuk' | 'keluar' | 'sisa') => angkaKg(jumlahKg(rekap.map((r) => r[k])))
+  const totalMasuk = jumlahKg(rekap.map((r) => r.masuk))
+  const totalKeluar = jumlahKg(rekap.map((r) => r.keluar))
+  return (
+    <>
+      <section aria-labelledby="judul-rekap" className="rounded-kartu border border-garis bg-putih pt-3 pb-1.5 shadow-tipis">
+        <div className="flex flex-col gap-0.5 px-3.5 pb-1">
+          <h2 id="judul-rekap" className="m-0 text-[15px] font-extrabold">
+            Stok semua logam
+          </h2>
+          <p className="m-0 text-[12px] text-teks-2">Ketuk nama logam untuk melihat kartu stoknya.</p>
+        </div>
+        <div className="max-h-[340px] overflow-y-auto px-3.5" tabIndex={0} aria-label="Stok semua logam (bisa di-scroll)">
+          <table className="w-full table-fixed border-collapse text-[13px] tabular-nums">
+            {KOLOM_KG}
+            <thead className="sticky top-0 z-[1] bg-putih">
+              <KepalaKg judul="Logam · awal" />
+            </thead>
+            <tbody>
+              {rekap.map((r) => (
+                <tr key={r.barangId} className="border-t border-garis">
+                  <th scope="row" className="py-0.5 pr-1 text-left font-normal">
+                    <button
+                      type="button"
+                      onClick={() => onPilih(r.barangId)}
+                      className="flex min-h-11 w-full cursor-pointer flex-col items-start justify-center border-0 bg-transparent p-0 text-left font-sans text-[13px] text-teks"
+                    >
+                      <span className="flex max-w-full min-w-0 items-center gap-1.5 font-bold underline decoration-garis-2 underline-offset-4">
+                        <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: r.warna }} />
+                        <span className="min-w-0 break-words">{r.nama}</span>
+                      </span>
+                      <span className="text-[12px] text-teks-2">awal {angkaKg(r.awal)}</span>
+                    </button>
+                  </th>
+                  <SelKg masuk={r.masuk} keluar={r.keluar} />
+                  <td className="py-2.5 pl-1 text-right font-extrabold">{angkaKg(r.sisa)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="sticky bottom-0 bg-putih">
+              <tr className="border-t-2 border-hitam font-extrabold">
+                <th scope="row" className="py-2.5 pr-1 text-left">
+                  <span className="block">Total</span>
+                  <span className="block text-[12px] font-normal text-teks-2">awal {total('awal')}</span>
+                </th>
+                <td className={`px-1 py-2.5 text-right ${totalMasuk ? 'text-hijau' : 'text-teks-2'}`}>{totalMasuk ? `+${angkaKg(totalMasuk)}` : '—'}</td>
+                <td className={`px-1 py-2.5 text-right ${totalKeluar ? 'text-merah' : 'text-teks-2'}`}>{totalKeluar ? `−${angkaKg(totalKeluar)}` : '—'}</td>
+                <td className="py-2.5 pl-1 text-right">{total('sisa')}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="judul-gabung" className="rounded-kartu border border-garis bg-putih pt-3 pb-1.5 shadow-tipis">
+        <div className="flex flex-col gap-0.5 px-3.5 pb-1">
+          <h2 id="judul-gabung" className="m-0 text-[15px] font-extrabold">
+            Keluar-masuk gudang {namaBulanSaja(bulan)}
+          </h2>
+          <p className="m-0 text-[12px] text-teks-2">Semua logam, urut sesuai waktu tercatat.</p>
+        </div>
+        {gabung.length === 0 ? (
+          <p className="m-0 mx-3.5 border-t border-garis py-2.5 text-[12px] text-teks-2">
+            Belum ada barang masuk atau keluar gudang di {namaBulan(bulan)}.
+          </p>
+        ) : (
+          <div className="max-h-[420px] overflow-y-auto px-3.5" tabIndex={0} aria-label="Keluar-masuk semua logam (bisa di-scroll)">
+            <table className="w-full table-fixed border-collapse text-[13px] tabular-nums">
+              <colgroup>
+                <col className="w-[58%]" />
+                <col className="w-[21%]" />
+                <col className="w-[21%]" />
+              </colgroup>
+              <thead className="sticky top-0 z-[1] bg-putih">
+                <tr className="text-[12px] font-bold text-teks-2">
+                  <th scope="col" className="py-2.5 pr-1 text-left">
+                    Tanggal · logam · nota
+                  </th>
+                  <th scope="col" className="px-1 py-2.5 text-right">
+                    Masuk
+                  </th>
+                  <th scope="col" className="py-2.5 pl-1 text-right">
+                    Keluar
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {gabung.map((x) => (
+                  <tr key={x.kunci} className="border-t border-garis">
+                    <td className="py-2.5 pr-1">
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 font-bold">
+                        <span>{tanggalHariBulan(x.tanggal)}</span>
+                        <span className="flex min-w-0 items-start gap-1.5">
+                          <span aria-hidden="true" className="mt-[0.4em] size-2 shrink-0 rounded-full" style={{ background: x.warna }} />
+                          <span className="min-w-0 break-words">{x.nama}</span>
+                        </span>
+                      </span>
+                      <span className="block text-[12px] break-words text-teks-2">{x.keterangan}</span>
+                    </td>
+                    <td className={`px-1 py-2.5 text-right font-bold ${x.masuk ? 'text-hijau' : 'text-teks-2'}`}>{x.masuk ? `+${angkaKg(x.masuk)}` : '—'}</td>
+                    <td className={`py-2.5 pl-1 text-right font-bold ${x.keluar ? 'text-merah' : 'text-teks-2'}`}>{x.keluar ? `−${angkaKg(x.keluar)}` : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
   )
 }
 
@@ -371,11 +526,14 @@ function TabKas({
   r,
   bulan,
   tanggalMulai,
+  onRincianStok,
   tombolPdf,
 }: {
   r: RingkasanBulan
   bulan: string
   tanggalMulai: string | null
+  /** Ke Buku stok → Semua logam (nilai stok per logam) */
+  onRincianStok: () => void
   tombolPdf: ReactNode
 }) {
   const n = barisNeraca(r)
@@ -410,6 +568,14 @@ function TabKas({
             <BarisNeraca key={b.label} b={b} pertama={i === 0} />
           ))}
           <p className="m-0 mt-2 text-[12px] leading-normal text-teks-2 tabular-nums">{teksRumusLaba(r)}</p>
+          <button
+            type="button"
+            onClick={onRincianStok}
+            className="mt-1 flex min-h-11 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-sans text-[13px] font-bold text-emas-tua underline underline-offset-4"
+          >
+            Rincian stok semua logam
+            <Ikon nama="lanjut" ukuran={16} tebal={2} />
+          </button>
         </section>
         {tombolPdf}
       </div>
