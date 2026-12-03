@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Badge } from '../components/Badge'
 import { IsiHalaman } from '../components/IsiHalaman'
 import { Logo } from '../components/Logo'
@@ -7,15 +7,17 @@ import { PageHeader } from '../components/PageHeader'
 import { useAdaTransaksi, useBarang } from '../hooks/queries/barang'
 import { useCustomer } from '../hooks/queries/customer'
 import { usePengaturan } from '../hooks/queries/pengaturan'
+import { usePemakaianPenyimpanan } from '../hooks/queries/penyimpanan'
 import { usePengguna } from '../hooks/queries/pengguna'
 import { useAkun } from '../hooks/usePeran'
 import { keluar } from '../lib/auth'
 import { rupiah } from '../lib/format'
+import { ukuranFile } from '../lib/penyimpanan'
 import { tanpaContoh } from '../lib/teks'
 
 /**
  * Pengaturan: daftar menu berkelompok; tiap baris membuka sub-halaman.
- * Owner: semua menu. Admin: Customer saja.
+ * Owner: semua menu. Admin: Penyimpanan foto & Customer.
  */
 export default function Pengaturan() {
   const owner = useAkun().peran === 'owner'
@@ -38,6 +40,9 @@ export default function Pengaturan() {
               <BarisStokAwal />
             </GrupMenu>
           )}
+          <GrupMenu id="grup-penyimpanan" judul="Penyimpanan">
+            <BarisPenyimpanan />
+          </GrupMenu>
           <GrupMenu id="grup-orang" judul="Orang">
             <BarisCustomer />
             {owner && <BarisPengguna />}
@@ -115,6 +120,13 @@ function BarisStokAwal() {
   if (terkunci) nilai = 'Terkunci'
   else if (terkunci === false && barang) nilai = barang.some((b) => b.stok_kg > 0) ? 'Sudah diisi' : <BelumDiisi />
   return <BarisMenu ikon="kotak" label="Stok awal" to="/pengaturan/stok-awal" nilai={nilai} />
+}
+
+function BarisPenyimpanan() {
+  const p = usePemakaianPenyimpanan().data
+  let nilai: ReactNode = null
+  if (p) nilai = p.status === 'aman' ? `${ukuranFile(p.terpakai)} dari ${ukuranFile(p.kuota)}` : <Badge varian="merah">{p.status === 'penuh' ? 'Penuh' : 'Hampir penuh'}</Badge>
+  return <BarisMenu ikon="kamera" label="Penyimpanan foto" to="/pengaturan/penyimpanan" nilai={nilai} />
 }
 
 function BarisCustomer() {

@@ -19,6 +19,7 @@ import { PengaturanPengguna } from './pages/pengaturan/DaftarPengguna'
 import { PengaturanLogo, PengaturanUsaha } from './pages/pengaturan/DataUsaha'
 import { PengaturanLogam } from './pages/pengaturan/JenisLogam'
 import { PengaturanKas } from './pages/pengaturan/KasAwal'
+import { PengaturanPenyimpanan } from './pages/pengaturan/Penyimpanan'
 import { PengaturanStokAwal } from './pages/pengaturan/StokAwal'
 import TidakDitemukan from './pages/TidakDitemukan'
 
@@ -27,7 +28,7 @@ import TidakDitemukan from './pages/TidakDitemukan'
  * - /masuk dan /atur-password publik.
  * - Selain itu wajib login dengan email terdaftar (<WajibMasuk>).
  * - /buku, /laporan, dan sub-halaman Pengaturan selain Customer khusus owner (<KhususOwner>);
- *   admin dialihkan ke Beranda. /pengaturan dan /pengaturan/customer terbuka untuk admin.
+ *   admin dialihkan ke Beranda. /pengaturan, /pengaturan/customer, dan /pengaturan/penyimpanan terbuka untuk admin.
  */
 export const router = createBrowserRouter([
   {
@@ -65,6 +66,7 @@ export const router = createBrowserRouter([
               },
               { path: 'pengaturan', Component: Pengaturan, handle: { judul: 'Pengaturan' } },
               { path: 'pengaturan/customer', Component: PengaturanCustomer, handle: { judul: 'Customer' } },
+              { path: 'pengaturan/penyimpanan', Component: PengaturanPenyimpanan, handle: { judul: 'Penyimpanan foto' } },
               { path: '*', Component: TidakDitemukan, handle: { judul: 'Halaman tidak ada' } },
             ],
           },

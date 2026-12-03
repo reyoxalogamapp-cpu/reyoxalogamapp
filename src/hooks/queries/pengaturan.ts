@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { pathLogoDariUrl, siapkanLogo } from '../../lib/logo'
 import { supabase } from '../../lib/supabase'
 import type { Database } from '../../types/database'
+import { KUNCI_PENYIMPANAN } from './penyimpanan'
 import { pastikanTersimpan } from './simpan'
 
 export type Pengaturan = Database['public']['Tables']['pengaturan']['Row']
@@ -70,7 +71,7 @@ export function useGantiLogo() {
       }
       await hapusLogoLama(urlLama)
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: KUNCI }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: KUNCI }), qc.invalidateQueries({ queryKey: KUNCI_PENYIMPANAN })]),
   })
 }
 
@@ -82,6 +83,6 @@ export function usePakaiLogoBawaan() {
       await ubah({ logo_url: null })
       await hapusLogoLama(urlLama)
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: KUNCI }),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: KUNCI }), qc.invalidateQueries({ queryKey: KUNCI_PENYIMPANAN })]),
   })
 }

@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { kompresFoto, pathFoto, pathKecil } from '../../lib/foto'
 import { supabase } from '../../lib/supabase'
 import { hariIniJakarta } from '../../lib/tanggal'
+import { KUNCI_PENYIMPANAN } from './penyimpanan'
 import { pastikanTersimpan } from './simpan'
 
 const BUCKET = 'foto-stok'
@@ -105,7 +106,7 @@ export function useUnggahFoto() {
       }
       return { path, ukuran: besar.size }
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: KUNCI }),
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: KUNCI }), qc.invalidateQueries({ queryKey: KUNCI_PENYIMPANAN })]),
   })
 }
 
@@ -120,6 +121,6 @@ export function useHapusFoto() {
       simpananUrl.delete(f.path)
       simpananUrl.delete(pathKecil(f.path))
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: KUNCI }),
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: KUNCI }), qc.invalidateQueries({ queryKey: KUNCI_PENYIMPANAN })]),
   })
 }

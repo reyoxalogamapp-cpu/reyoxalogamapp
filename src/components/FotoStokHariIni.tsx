@@ -10,6 +10,7 @@ import { GaleriFoto } from './GaleriFoto'
 import { Ikon } from './Ikon'
 import { Pilihan } from './Isian'
 import { usePesan } from './Pesan'
+import { PenyimpananRingkas } from './MeterPenyimpanan'
 
 /**
  * Foto stok hari ini (SPEC 7.2, papan Audit): jumlah foto, grid gambar mini, tombol Foto
@@ -96,6 +97,7 @@ export function FotoStokHariIni({ barang }: { barang: Barang[] }) {
       )}
       {pesan.tampil}
       <p className="m-0 text-[12px] text-teks-2">Foto langsung dari kamera HP, tersimpan per tanggal dan bisa dilihat owner.</p>
+      <PenyimpananRingkas />
 
       <GaleriFoto foto={foto} buka={buka} onTutup={() => setBuka(null)} bisaHapus={owner} />
     </section>
