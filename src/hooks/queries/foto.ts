@@ -124,3 +124,47 @@ export function useHapusFoto() {
     onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: KUNCI }), qc.invalidateQueries({ queryKey: KUNCI_PENYIMPANAN })]),
   })
 }
+
+/** Semua berkas di satu folder tanggal (foto + gambar mini), per 1.000 berkas. */
+async function berkasTanggal(tanggal: string): Promise<string[]> {
+  const hasil: string[] = []
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase.storage.from(BUCKET).list(tanggal, { limit: 1000, offset })
+    if (error) throw error
+    // id null = sub-folder (tidak dipakai aplikasi), dilewati
+    hasil.push(...data.filter((x) => x.id).map((x) => `${tanggal}/${x.name}`))
+    if (data.length < 1000) return hasil
+  }
+}
+
+/**
+ * Hapus foto lama (owner): semua foto dengan tanggal SEBELUM `sebelum`.
+ * Catatan foto dihapus lebih dulu (tidak ada foto "rusak" yang tampil), lalu berkasnya
+ * per folder tanggal lewat Storage API (Supabase menolak DELETE langsung di SQL).
+ * Berkas tanpa catatan (mis. sisa data uji) ikut terhapus karena tetap memakai kuota.
+ */
+export function useHapusFotoLama() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ sebelum, hari, onMaju }: { sebelum: string; hari: string[]; onMaju?: (selesai: number) => void }) => {
+      const { error } = await supabase.from('foto_stok').delete().lt('tanggal', sebelum)
+      if (error) throw error
+      let berkas = 0
+      for (const [i, t] of hari.entries()) {
+        const paths = await berkasTanggal(t)
+        for (let j = 0; j < paths.length; j += 100) {
+          const potong = paths.slice(j, j + 100)
+          const r = await supabase.storage.from(BUCKET).remove(potong)
+          if (r.error) throw r.error
+          // Tanpa izin hapus, Storage tidak memberi galat tetapi juga tidak menghapus apa pun
+          if (r.data.length === 0) throw { code: '42501', message: 'Tidak ada berkas yang terhapus' }
+          berkas += r.data.length
+          for (const p of potong) simpananUrl.delete(p)
+        }
+        onMaju?.(i + 1)
+      }
+      return { berkas }
+    },
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: KUNCI }), qc.invalidateQueries({ queryKey: KUNCI_PENYIMPANAN })]),
+  })
+}

@@ -79,3 +79,34 @@ export function hitungPemakaian(p: PemakaianMentah, kuota = KUOTA_BYTE): Pemakai
     status: persen >= 100 ? 'penuh' : persen >= BATAS_PERINGATAN ? 'hampir' : 'aman',
   }
 }
+
+// ---------------------------------------------------------------- Hapus foto lama
+
+/** Satu tanggal (folder `foto-stok/<tanggal>/`) dari RPC `foto_per_hari` (0010). */
+export interface FotoHari {
+  tanggal: string
+  /** Jumlah foto (gambar mini tidak dihitung) */
+  foto: number
+  /** Ukuran semua berkas di folder itu (foto + gambar mini) */
+  byte: number
+}
+
+/** Pilihan cepat "lebih lama dari …" di Pengaturan → Penyimpanan foto. */
+export const PILIHAN_UMUR: readonly { bulan: number; teks: string }[] = [
+  { bulan: 1, teks: '1 bulan' },
+  { bulan: 3, teks: '3 bulan' },
+  { bulan: 6, teks: '6 bulan' },
+  { bulan: 12, teks: '1 tahun' },
+]
+
+const POLA_TANGGAL = /^\d{4}-\d{2}-\d{2}$/
+
+/** Foto yang tanggalnya SEBELUM `sebelum` (tanggal itu sendiri tidak ikut). */
+export function fotoSebelum(perHari: FotoHari[], sebelum: string): { hari: string[]; foto: number; byte: number } {
+  const lama = perHari.filter((h) => POLA_TANGGAL.test(h.tanggal) && h.tanggal < sebelum)
+  return {
+    hari: lama.map((h) => h.tanggal).sort(),
+    foto: lama.reduce((s, h) => s + (Number(h.foto) || 0), 0),
+    byte: lama.reduce((s, h) => s + (Number(h.byte) || 0), 0),
+  }
+}

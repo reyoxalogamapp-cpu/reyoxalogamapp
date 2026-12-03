@@ -152,3 +152,16 @@ const fBulanPendek = new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'n
 export function namaBulanPendek(bulan: string): string {
   return fBulanPendek.format(new Date(`${bulan}-15T00:00:00Z`))
 }
+
+/**
+ * Mundur n bulan dari tanggal "YYYY-MM-DD"; hari dipotong ke akhir bulan bila perlu:
+ * ("2026-12-03", 3) → "2026-09-03"; ("2026-05-31", 3) → "2026-02-28".
+ */
+export function mundurBulan(tanggal: string, n: number): string {
+  const [y, m, d] = tanggal.split('-').map(Number)
+  const t = y * 12 + (m - 1) - n
+  const th = Math.floor(t / 12)
+  const bl = t - th * 12
+  const akhir = new Date(Date.UTC(th, bl + 1, 0)).getUTCDate()
+  return `${th}-${String(bl + 1).padStart(2, '0')}-${String(Math.min(d, akhir)).padStart(2, '0')}`
+}

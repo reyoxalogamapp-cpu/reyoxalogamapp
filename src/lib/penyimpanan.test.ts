@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bulatkanPerkiraan, hitungPemakaian, teksPersen, ukuranFile } from './penyimpanan'
+import { bulatkanPerkiraan, fotoSebelum, hitungPemakaian, teksPersen, ukuranFile } from './penyimpanan'
 
 describe('pemakaian penyimpanan', () => {
   it('ukuran file: KB / MB / GB desimal', () => {
@@ -52,5 +52,23 @@ describe('pemakaian penyimpanan', () => {
     expect(bulatkanPerkiraan(642)).toBe(640)
     expect(bulatkanPerkiraan(7.9)).toBe(7)
     expect(bulatkanPerkiraan(-3)).toBe(0)
+  })
+})
+
+describe('hapus foto lama', () => {
+  const perHari = [
+    { tanggal: '2026-06-01', foto: 3, byte: 600_000 },
+    { tanggal: '2026-09-02', foto: 2, byte: 300_000 },
+    { tanggal: '2026-09-03', foto: 1, byte: 100_000 },
+    { tanggal: '2026-12-02', foto: 1, byte: 86_093 },
+    { tanggal: 'bukan-tanggal', foto: 9, byte: 9 },
+  ]
+  it('hanya tanggal SEBELUM batas (batas tidak ikut), folder aneh diabaikan', () => {
+    expect(fotoSebelum(perHari, '2026-09-03')).toEqual({ hari: ['2026-06-01', '2026-09-02'], foto: 5, byte: 900_000 })
+    expect(fotoSebelum(perHari, '2026-12-03')).toEqual({ hari: ['2026-06-01', '2026-09-02', '2026-09-03', '2026-12-02'], foto: 7, byte: 1_086_093 })
+    expect(fotoSebelum(perHari, '2026-01-01')).toEqual({ hari: [], foto: 0, byte: 0 })
+  })
+  it('angka bigint dari database (string) tetap dijumlah', () => {
+    expect(fotoSebelum([{ tanggal: '2026-01-02', foto: '2' as unknown as number, byte: '1000' as unknown as number }], '2026-02-01').byte).toBe(1000)
   })
 })

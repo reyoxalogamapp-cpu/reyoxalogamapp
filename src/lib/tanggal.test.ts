@@ -5,6 +5,7 @@ import {
   geserHari,
   hariIniJakarta,
   jam,
+  mundurBulan,
   namaBulan,
   namaBulanSaja,
   rentangBulan,
@@ -64,5 +65,16 @@ describe('bulan & tanggal pendek (Audit, Laporan)', () => {
     expect(tanggalPendekDari('2026-11-29')).toBe('Minggu, 29 Nov 2026')
     expect(tanggalHariBulan('2026-11-28T18:00:00Z')).toBe('29 Nov')
     expect(jam('2026-12-01T07:52:00Z')).toBe('14.52')
+  })
+})
+
+describe('mundurBulan', () => {
+  it('mundur n bulan; hari dipotong ke akhir bulan; lintas tahun', () => {
+    expect(mundurBulan('2026-12-03', 3)).toBe('2026-09-03')
+    expect(mundurBulan('2026-12-03', 12)).toBe('2025-12-03')
+    expect(mundurBulan('2026-05-31', 3)).toBe('2026-02-28')
+    expect(mundurBulan('2028-05-31', 3)).toBe('2028-02-29')
+    expect(mundurBulan('2027-01-15', 1)).toBe('2026-12-15')
+    expect(mundurBulan('2026-03-31', 1)).toBe('2026-02-28')
   })
 })

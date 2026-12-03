@@ -521,6 +521,7 @@ export type Database = {
         Returns: undefined
       }
       email_saya: { Args: never; Returns: string }
+      foto_per_hari: { Args: never; Returns: Json }
       is_owner: { Args: never; Returns: boolean }
       is_staff: { Args: never; Returns: boolean }
       nomor_baru: { Args: { p_jenis: string }; Returns: string }
