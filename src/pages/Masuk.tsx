@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
+import logoGoogle from '../assets/google-g.svg'
 import { Isian } from '../components/Isian'
 import { LayarMemuat } from '../components/LayarMemuat'
 import { LayarPublik } from '../components/LayarPublik'
@@ -104,7 +105,11 @@ export default function Masuk() {
 
         {mode === 'pilih' && (
           <>
-            <Tombol onClick={google} disabled={nonaktif}>
+            <Tombol onClick={google} disabled={nonaktif} className="gap-3">
+              {/* Logo "G" resmi Google (warna asli, tidak boleh diubah) di atas lingkaran putih */}
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-putih">
+                <img src={logoGoogle} alt="" width={18} height={18} className="block size-[18px]" />
+              </span>
               {sedang ? 'Membuka Google…' : 'Masuk dengan Google'}
             </Tombol>
             <Tombol varian="teks" className="self-center" onClick={() => ganti('email')}>
