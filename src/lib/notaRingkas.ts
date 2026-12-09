@@ -7,12 +7,14 @@ export interface NotaRingkas {
   jenis: string
   tanggal: string
   total: number
+  total_beli: number
   untung: number
   total_berat: number
   status: string
-  /** DP (uang muka), hanya keterangan di nota */
+  /** DP (uang muka); sisanya belum lunas sampai dilunasi (lib/sisa.ts) */
   dp: number
   dp_beli: number
+  pelunasan: { pihak: string; jumlah: number }[]
   penjual: { nama: string } | null
   pembeli: { nama: string } | null
   nota_item: { barang: { nama: string } | null }[]
@@ -22,7 +24,7 @@ export const NAMA_JENIS: Record<JenisNota, string> = { beli: 'Beli', jual: 'Jual
 
 /** Kolom select PostgREST untuk NotaRingkas */
 export const PILIH_NOTA_RINGKAS =
-  'id, nomor, jenis, tanggal, total, total_beli, untung, total_berat, status, dp, dp_beli, penjual:customer!nota_penjual_id_fkey(nama), pembeli:customer!nota_pembeli_id_fkey(nama), nota_item(barang(nama))'
+  'id, nomor, jenis, tanggal, total, total_beli, untung, total_berat, status, dp, dp_beli, pelunasan(pihak, jumlah), penjual:customer!nota_penjual_id_fkey(nama), pembeli:customer!nota_pembeli_id_fkey(nama), nota_item(barang(nama))'
 
 /** Beli → penjual, jual → pembeli, langsung → "Penjual → Pembeli". */
 export function namaCustomer(n: Pick<NotaRingkas, 'jenis' | 'penjual' | 'pembeli'>): string {

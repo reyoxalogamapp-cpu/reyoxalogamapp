@@ -432,6 +432,47 @@ export type Database = {
           },
         ]
       }
+      pelunasan: {
+        Row: {
+          dibuat_oleh: string
+          dibuat_pada: string
+          id: number
+          jumlah: number
+          keterangan: string | null
+          nota_id: number
+          pihak: string
+          tanggal: string
+        }
+        Insert: {
+          dibuat_oleh: string
+          dibuat_pada?: string
+          id?: never
+          jumlah: number
+          keterangan?: string | null
+          nota_id: number
+          pihak: string
+          tanggal?: string
+        }
+        Update: {
+          dibuat_oleh?: string
+          dibuat_pada?: string
+          id?: never
+          jumlah?: number
+          keterangan?: string | null
+          nota_id?: number
+          pihak?: string
+          tanggal?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pelunasan_nota_id_fkey"
+            columns: ["nota_id"]
+            isOneToOne: false
+            referencedRelation: "nota"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pengaturan: {
         Row: {
           alamat: string
@@ -512,7 +553,22 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      sisa_nota: {
+        Row: {
+          customer_id: number | null
+          customer_nama: string | null
+          dilunasi: number | null
+          dp: number | null
+          jenis: string | null
+          nomor: string | null
+          nota_id: number | null
+          pihak: string | null
+          sisa: number | null
+          tagihan: number | null
+          tanggal: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       awal_hari_jkt: { Args: { d: string }; Returns: string }
@@ -534,6 +590,7 @@ export type Database = {
       }
       simpan_audit: { Args: { p: Json }; Returns: number }
       simpan_nota: { Args: { p: Json }; Returns: Json }
+      simpan_pelunasan: { Args: { p: Json }; Returns: number }
     }
     Enums: {
       [_ in never]: never

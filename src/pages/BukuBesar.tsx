@@ -20,8 +20,10 @@ import {
 } from '../hooks/queries/buku'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import {
+  adaSisaDp,
   barisKas,
   barisNeraca,
+  judulModalNeraca,
   gabungMutasi,
   jumlahKg,
   nadaAngka,
@@ -547,6 +549,14 @@ function TabKas({
           {barisKas(r).map((b, i, semua) => (
             <BarisRp key={b.label} b={b} besar={i === semua.length - 1} />
           ))}
+          {adaSisaDp(r) && (
+            <p className="m-0 mt-1 mb-2 text-[12px] leading-normal text-teks-2">
+              Nota ber-DP: kas hanya menghitung DP. Sisanya masuk/keluar kas saat dilunasi.{' '}
+              <Link to="/sisa" className="font-bold text-emas-tua underline underline-offset-4">
+                Lihat yang belum lunas
+              </Link>
+            </p>
+          )}
         </section>
         <KasLainBulan bulan={bulan} tanggalMulai={tanggalMulai} />
       </div>
@@ -563,7 +573,7 @@ function TabKas({
           {n.harta.map((b, i) => (
             <BarisNeraca key={b.label} b={b} pertama={i === 0} />
           ))}
-          <span className="block pt-2.5 text-[12px] font-bold text-teks-2">MODAL &amp; LABA</span>
+          <span className="block pt-2.5 text-[12px] font-bold text-teks-2">{judulModalNeraca(r)}</span>
           {n.modal.map((b, i) => (
             <BarisNeraca key={b.label} b={b} pertama={i === 0} />
           ))}

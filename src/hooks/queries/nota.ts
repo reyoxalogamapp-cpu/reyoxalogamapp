@@ -12,7 +12,7 @@ export interface IsiSimpanNota {
   pembeli_id: number | null
   pembayaran: 'tunai' | 'transfer'
   catatan: string | null
-  /** DP (uang muka), Rupiah bulat; 0 = tanpa DP. Hanya keterangan di nota. */
+  /** DP (uang muka), Rupiah bulat; 0 = tanpa DP (lunas). Kas menghitung DP; sisanya belum lunas. */
   dp: number
   /** Khusus langsung: DP ke penjual */
   dp_beli?: number
@@ -39,11 +39,12 @@ export function useSimpanNota() {
         qc.invalidateQueries({ queryKey: ['nota'] }),
         qc.invalidateQueries({ queryKey: ['ringkasan'] }),
         qc.invalidateQueries({ queryKey: ['buku'] }),
+        qc.invalidateQueries({ queryKey: ['sisa'] }),
       ]),
   })
 }
 
-/** Satu nota beserta nama penjual/pembeli dan barisnya. */
+/** Satu nota beserta nama penjual/pembeli, barisnya, dan riwayat pelunasan sisa DP. */
 export function useNota(id: number) {
   return useQuery({
     queryKey: ['nota', id],
@@ -52,10 +53,12 @@ export function useNota(id: number) {
       const { data, error } = await supabase
         .from('nota')
         .select(
-          '*, penjual:customer!nota_penjual_id_fkey(nama, no_hp, alamat), pembeli:customer!nota_pembeli_id_fkey(nama, no_hp, alamat), nota_item(*, barang(nama))',
+          '*, penjual:customer!nota_penjual_id_fkey(nama, no_hp, alamat), pembeli:customer!nota_pembeli_id_fkey(nama, no_hp, alamat), nota_item(*, barang(nama)), pelunasan(*)',
         )
         .eq('id', id)
         .order('urut', { referencedTable: 'nota_item' })
+        .order('tanggal', { referencedTable: 'pelunasan' })
+        .order('id', { referencedTable: 'pelunasan' })
         .maybeSingle()
       if (error) throw error
       return data
@@ -77,6 +80,7 @@ export function useBatalNota() {
         qc.invalidateQueries({ queryKey: ['barang'] }),
         qc.invalidateQueries({ queryKey: ['ringkasan'] }),
         qc.invalidateQueries({ queryKey: ['buku'] }),
+        qc.invalidateQueries({ queryKey: ['sisa'] }),
       ]),
   })
 }

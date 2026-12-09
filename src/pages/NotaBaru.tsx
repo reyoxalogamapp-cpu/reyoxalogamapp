@@ -147,7 +147,7 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
   const [baris, setBarisAsli] = useState<BarisNota[]>([])
   const [pembayaran, setPembayaran] = useState<'tunai' | 'transfer'>('tunai')
   const [catatan, setCatatan] = useState('')
-  // DP (uang muka): hanya keterangan di nota. Langsung: dpBeli = DP ke penjual.
+  // DP (uang muka): kas menghitung DP, sisanya belum lunas (0012). Langsung: dpBeli = DP ke penjual.
   const [dp, setDp] = useState<number | null>(null)
   const [dpBeli, setDpBeli] = useState<number | null>(null)
   const [cariLogam, setCariLogam] = useState('')
@@ -607,7 +607,9 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
               {galatDp}
             </p>
           ) : (
-            <p className="m-0 text-[12px] text-teks-2">Boleh kosong. DP dan sisa tercetak di nota.</p>
+            <p className="m-0 text-[12px] text-teks-2">
+              Kosong = lunas. Bila diisi, kas hanya menghitung DP; sisanya tercatat belum lunas dan dilunasi dari halaman nota.
+            </p>
           )}
         </section>
 

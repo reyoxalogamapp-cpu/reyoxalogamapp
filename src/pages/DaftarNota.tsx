@@ -2,18 +2,21 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Badge } from '../components/Badge'
 import { EmptyState } from '../components/EmptyState'
+import { Ikon } from '../components/Ikon'
 import { Isian } from '../components/Isian'
 import { IsiHalaman } from '../components/IsiHalaman'
 import { PageHeader } from '../components/PageHeader'
 import { Pesan } from '../components/Pesan'
 import { Tombol, kelasTombol } from '../components/Tombol'
 import { useDaftarNota, type FilterNota } from '../hooks/queries/nota'
+import { useSisaBelumLunas } from '../hooks/queries/sisa'
 import { usePeran } from '../hooks/usePeran'
 import { angkaKg, rupiah } from '../lib/format'
 import { pesanGalatMuat } from '../lib/galatData'
 import type { JenisNota } from '../lib/hitung'
 import { tanggalJamPendek } from '../lib/tanggal'
 import { NAMA_JENIS, namaCustomer, namaLogam, type NotaRingkas } from '../lib/notaRingkas'
+import { belumLunas } from '../lib/sisa'
 
 const CHIP: { nilai: JenisNota | null; teks: string }[] = [
   { nilai: null, teks: 'Semua' },
@@ -149,9 +152,12 @@ export default function DaftarNota() {
           </EmptyState>
         ) : (
           <>
-            <p role="status" className="m-0 text-[13px] text-teks-2">
-              Menampilkan {semua.length} dari {jumlah} nota
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <p role="status" className="m-0 text-[13px] text-teks-2">
+                Menampilkan {semua.length} dari {jumlah} nota
+              </p>
+              <LinkBelumLunas />
+            </div>
 
             {/* HP & tablet: kartu */}
             <ul className="m-0 flex list-none flex-col gap-2 p-0 desktop:hidden">
@@ -167,7 +173,7 @@ export default function DaftarNota() {
                         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                           <strong className="text-[16px] font-extrabold">{n.nomor}</strong>
                           <span className="text-[12px] font-semibold text-teks-2">{NAMA_JENIS[n.jenis as JenisNota]}</span>
-                          {(n.dp > 0 || n.dp_beli > 0) && <Badge varian="emas">DP</Badge>}
+                          {belumLunas(n, n.pelunasan) && <Badge varian="emas">Belum lunas</Badge>}
                           {batal && <Badge varian="merah">Dibatalkan</Badge>}
                         </span>
                         <strong className={`shrink-0 text-[16px] font-extrabold tabular-nums ${batal ? 'text-teks-2 line-through' : ''}`}>
@@ -232,7 +238,7 @@ export default function DaftarNota() {
                         <td className="px-3 py-2.5">
                           <span className="flex flex-wrap gap-1">
                             {batal ? <Badge varian="merah">Dibatalkan</Badge> : <Badge varian="hijau">Aktif</Badge>}
-                            {(n.dp > 0 || n.dp_beli > 0) && <Badge varian="emas">DP</Badge>}
+                            {belumLunas(n, n.pelunasan) && <Badge varian="emas">Belum lunas</Badge>}
                           </span>
                         </td>
                       </tr>
@@ -251,5 +257,18 @@ export default function DaftarNota() {
         )}
       </IsiHalaman>
     </>
+  )
+}
+
+/** Tautan ke /sisa, hanya bila masih ada nota yang belum lunas. */
+function LinkBelumLunas() {
+  const sisa = useSisaBelumLunas()
+  const jumlah = new Set(sisa.data?.map((b) => b.nota_id)).size
+  if (!jumlah) return null
+  return (
+    <Link to="/sisa" className="inline-flex min-h-11 items-center gap-1 text-[13px] font-bold text-emas-tua underline underline-offset-4">
+      {jumlah} nota belum lunas
+      <Ikon nama="lanjut" ukuran={16} tebal={2} />
+    </Link>
   )
 }

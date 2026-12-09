@@ -8,6 +8,7 @@ import { autoTable, type RowInput } from 'jspdf-autotable'
 import {
   barisKas,
   barisNeraca,
+  judulModalNeraca,
   nadaAngka,
   rumusNilaiStok,
   teksHpp,
@@ -95,7 +96,7 @@ export async function buatPdfBuku(dok: DokumenBuku, usaha: DataUsaha): Promise<F
     startY: yMulai,
     margin: { ...gayaTabel.margin, left: M + lebarKolom + 6 },
     head: [[`Neraca per ${tanggalPanjangDari(dok.tanggalNeraca)}`, sel('Rp', { kanan: true })]],
-    body: [judulBagian('HARTA'), ...barisTabel(n.harta), judulBagian('MODAL & LABA'), ...barisTabel(n.modal)],
+    body: [judulBagian('HARTA'), ...barisTabel(n.harta), judulBagian(judulModalNeraca(r)), ...barisTabel(n.modal)],
   })
   let y = Math.max(yKas, yAkhirTabel(k)) + 6
 

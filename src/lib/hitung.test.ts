@@ -286,3 +286,66 @@ describe('DP (uang muka) — aturan sama dengan simpan_nota', () => {
     expect(cekDp('langsung', 1000000, 5040000, 4800001, 4800000)).toBe('DP ke penjual tidak boleh lebih dari total nota beli')
   })
 })
+
+describe('hitungRingkasan dengan DP & pelunasan (0012, sama dengan sisa_dp_0012.test.sql)', () => {
+  // Kas awal 50.000.000. NB DP 500.000 dari 1.464.000; NJ DP 2.000.000 dari 7.245.000;
+  // NL tagih 5.040.000 (DP 1.000.000), bayar penjual 4.800.000 lunas; NJ lain 1.260.000 lunas.
+  const dasar = {
+    kasAwal: 50000000,
+    pembelian: 1464000,
+    penjualan: 8505000,
+    untungPenjualan: 900000,
+    untungLangsung: 240000,
+    selisihAudit: 0,
+    tambahModal: 0,
+    ambilUang: 0,
+    nilaiStokAwal: 29460000,
+    // stok akhir = stok awal + beli 1.464.000 − HPP keluar (penjualan − untung jual)
+    nilaiStokAkhir: 29460000 + 1464000 - (8505000 - 900000),
+    uangJual: 3260000,
+    uangBeli: 500000,
+    uangLangsung: 1000000 - 4800000,
+    piutangAkhir: 5245000 + 4040000,
+    hutangAkhir: 964000,
+  }
+  it('kas hanya uang yang dibayar; neraca seimbang dengan piutang & hutang', () => {
+    const r = hitungRingkasan(dasar)
+    expect(r.kasAkhir).toBe(48960000)
+    expect(r.laba).toBe(1140000)
+    expect(r.seimbang).toBe(true)
+  })
+  it('pelunasan mengubah kas dan sisa, laba tetap', () => {
+    const r = hitungRingkasan({ ...dasar, pelunasanMasuk: 1000000, pelunasanKeluar: 964000, piutangAkhir: 8285000, hutangAkhir: 0 })
+    expect(r.kasAkhir).toBe(48996000)
+    expect(r.laba).toBe(1140000)
+    expect(r.seimbang).toBe(true)
+  })
+  it('bulan berikutnya: modal awal memasukkan piutang & hutang awal', () => {
+    const lalu = hitungRingkasan(dasar)
+    const r = hitungRingkasan({
+      kasAwal: lalu.kasAkhir,
+      pembelian: 0,
+      penjualan: 0,
+      untungPenjualan: 0,
+      untungLangsung: 0,
+      selisihAudit: 0,
+      tambahModal: 0,
+      ambilUang: 0,
+      nilaiStokAwal: dasar.nilaiStokAkhir,
+      nilaiStokAkhir: dasar.nilaiStokAkhir,
+      pelunasanKeluar: 400000,
+      piutangAwal: dasar.piutangAkhir,
+      piutangAkhir: dasar.piutangAkhir,
+      hutangAwal: 964000,
+      hutangAkhir: 564000,
+    })
+    expect(r.modalAwal).toBe(lalu.totalModalLaba - 964000)
+    expect(r.kasAkhir).toBe(lalu.kasAkhir - 400000)
+    expect(r.seimbang).toBe(true)
+  })
+  it('tanpa isian DP: sama dengan rumus lama (lunas penuh)', () => {
+    const lama = hitungRingkasan({ ...dasar, uangJual: undefined, uangBeli: undefined, uangLangsung: undefined, piutangAkhir: undefined, hutangAkhir: undefined })
+    expect(lama.kasAkhir).toBe(50000000 + 8505000 - 1464000 + 240000)
+    expect(lama.seimbang).toBe(true)
+  })
+})

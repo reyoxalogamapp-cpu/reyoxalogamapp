@@ -1,5 +1,5 @@
 -- Uji 0008: DP (uang muka) di nota dan tambah jenis logam oleh admin.
--- DP hanya keterangan di nota (total − DP = sisa); kas & laporan tetap menghitung total penuh.
+-- Total − DP = sisa. Sejak 0012 kas memakai DP yang dibayar dan sisa masuk neraca (lihat sisa_dp_0012).
 --
 -- Cara menjalankan (Supabase lokal, butuh Docker):
 --   supabase db reset
@@ -80,10 +80,12 @@ select throws_ok($$
     'items', jsonb_build_array(jsonb_build_object('barang_id', uji.brg('Tembaga'), 'kotor_kg', 40, 'harga', 126000, 'harga_beli', 120000))))
 $$, 'P0001', 'DP ke penjual tidak boleh lebih dari total nota beli', 'DP ke penjual lebih dari total nota beli ditolak');
 
--- ---------- DP tidak mengubah kas & laporan ----------
+-- ---------- Kas memakai DP (sejak 0012; sebelumnya kas menghitung total penuh) ----------
+-- NB-0001 DP 500.000 keluar · NJ-0001 DP = total 7.245.000 masuk · NL-0001 DP 1.000.000 masuk, DP 2.000.000 keluar.
+-- Sisa (hutang 964.000 + 2.800.000, piutang 4.040.000) masuk neraca. Rincian di sisa_dp_0012.test.sql.
 select uji.masuk('owner.uji@reyoxa.test');
 select is((select (public.ringkasan_bulan((now() at time zone 'Asia/Jakarta')::date) ->> 'kas_akhir')::bigint),
-  (50000000 - 1464000 + 7245000 + 240000)::bigint, 'Kas akhir tetap menghitung total penuh (DP hanya keterangan)');
+  (50000000 - 500000 + 7245000 + 1000000 - 2000000)::bigint, 'Kas akhir memakai DP yang dibayar, bukan total penuh');
 select is((select (public.ringkasan_bulan((now() at time zone 'Asia/Jakarta')::date) ->> 'seimbang')::boolean), true, 'Neraca tetap seimbang');
 
 -- ---------- Tambah jenis logam ----------

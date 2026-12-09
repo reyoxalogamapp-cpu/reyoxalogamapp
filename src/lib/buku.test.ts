@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  adaSisaDp,
   barisKas,
   barisNeraca,
+  judulModalNeraca,
   gabungMutasi,
   jumlahKg,
   keteranganMutasi,
@@ -29,15 +31,38 @@ const S7: RingkasanBulan = {
   selisih_audit_rp: -350233,
   laba: 229408,
   kas_awal: 50000000,
+  // tanpa DP: uang dibayar = total penuh
+  uang_jual: 7245000,
+  uang_beli: 2189000,
+  uang_langsung: 240000,
+  pelunasan_masuk: 0,
+  pelunasan_keluar: 0,
   tambah_modal: 0,
   ambil_uang: 0,
   kas_akhir: 55296000,
   nilai_stok_awal: 60710000,
   nilai_stok_akhir: 55643408,
+  piutang_awal: 0,
+  piutang_akhir: 0,
+  hutang_awal: 0,
+  hutang_akhir: 0,
   modal_awal: 110710000,
   total_harta: 110939408,
   total_modal_laba: 110939408,
   seimbang: true,
+}
+
+// S7 bila NJ-0001 (7.245.000) memakai DP 2.000.000 dan NB-0001 (1.464.000) DP 500.000:
+// kas turun sebesar sisa piutang, naik sebesar sisa hutang; total harta & total modal ikut hutang.
+const S7_DP: RingkasanBulan = {
+  ...S7,
+  uang_jual: 2000000,
+  uang_beli: 2189000 - 964000,
+  kas_akhir: 55296000 - 5245000 + 964000,
+  piutang_akhir: 5245000,
+  hutang_akhir: 964000,
+  total_harta: 110939408 + 964000,
+  total_modal_laba: 110939408 + 964000,
 }
 
 const mut = (x: Partial<MutasiMentah> & Pick<MutasiMentah, 'id' | 'barang_id' | 'sumber'>): MutasiMentah => ({
@@ -79,6 +104,42 @@ describe('kas & neraca (S7)', () => {
     expect(n.modal[0].nilai + n.modal[1].nilai).toBe(n.modal[2].nilai)
     expect(n.harta[2].nilai).toBe(110939408)
     expect(n.modal[2].nilai).toBe(110939408)
+  })
+  it('tanpa DP: tidak ada baris pelunasan, piutang, atau hutang', () => {
+    expect(barisKas(S7).some((b) => b.label.includes('Pelunasan'))).toBe(false)
+    const n = barisNeraca(S7)
+    expect(n.harta.map((b) => b.label)).toEqual(['Kas', 'Nilai stok (HPP rata-rata)', 'Total harta'])
+    expect(n.modal.at(-1)?.label).toBe('Total modal & laba')
+    expect(judulModalNeraca(S7)).toBe('MODAL & LABA')
+    expect(adaSisaDp(S7)).toBe(false)
+  })
+  it('dengan DP (0012): kas memakai uang dibayar; sisa jadi piutang & hutang di neraca', () => {
+    const k = barisKas(S7_DP)
+    const [awal, jual, beli, langsung, akhir] = k.map((b) => b.nilai)
+    expect(awal + jual - beli + langsung).toBe(akhir)
+    expect(akhir).toBe(50051000 + 964000)
+    const n = barisNeraca(S7_DP)
+    expect(n.harta.find((b) => b.label === 'Sisa belum dibayar pembeli')?.nilai).toBe(5245000)
+    expect(n.modal.find((b) => b.label === 'Sisa belum dibayar ke penjual')?.nilai).toBe(964000)
+    const jumlah = (d: typeof n.harta) => d.filter((b) => !b.jumlah).reduce((s, b) => s + b.nilai, 0)
+    expect(jumlah(n.harta)).toBe(S7_DP.total_harta)
+    expect(jumlah(n.modal)).toBe(S7_DP.total_modal_laba)
+    expect(n.modal.at(-1)?.label).toBe('Total modal, laba & hutang')
+    expect(judulModalNeraca(S7_DP)).toBe('MODAL, LABA & HUTANG')
+    expect(adaSisaDp(S7_DP)).toBe(true)
+  })
+  it('pelunasan tampil di kas bila ada; label langsung berubah bila tidak sama dengan untung', () => {
+    const k = barisKas({ ...S7_DP, pelunasan_masuk: 1000000, pelunasan_keluar: 400000, uang_langsung: -3800000 })
+    expect(k.map((b) => b.label)).toEqual([
+      'Kas awal bulan',
+      '+ Uang masuk dari nota jual',
+      '− Uang keluar untuk nota beli',
+      '+ Transaksi langsung (masuk − keluar)',
+      '+ Pelunasan dari pembeli',
+      '− Pelunasan ke penjual',
+      'Kas akhir',
+    ])
+    expect(nadaAngka(k[3])).toBe('merah')
   })
   it('rumus laba (SPEC 7.3)', () => {
     expect(teksRumusLaba(S7)).toBe('Laba = untung penjualan 339.641 + untung langsung 240.000 − selisih audit 350.233 = 229.408.')

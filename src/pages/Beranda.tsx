@@ -10,10 +10,12 @@ import { TitikLogam } from '../components/TitikLogam'
 import { useBarang } from '../hooks/queries/barang'
 import { useNota7Hari, useNotaTerakhir } from '../hooks/queries/nota'
 import { usePengaturan } from '../hooks/queries/pengaturan'
+import { useSisaBelumLunas } from '../hooks/queries/sisa'
 import { usePeran } from '../hooks/usePeran'
 import { angka, angkaBertanda, kg, rupiah } from '../lib/format'
 import type { JenisNota } from '../lib/hitung'
 import { NAMA_JENIS, namaCustomer, namaLogam } from '../lib/notaRingkas'
+import { belumLunas, kelompokkanSisa } from '../lib/sisa'
 import { tanggalPanjang, tanggalPendek } from '../lib/tanggal'
 
 /**
@@ -111,6 +113,8 @@ export default function Beranda() {
           </Link>
         </div>
 
+        <KartuBelumLunas />
+
         <div className="grid grid-cols-1 items-start gap-3.5 tablet:grid-cols-2 tablet:gap-4 desktop:gap-6">
           {/* Stok gudang */}
           <section aria-labelledby="judul-stok" className="flex flex-col gap-1 rounded-kartu border border-garis bg-putih p-4 shadow-tipis">
@@ -196,6 +200,7 @@ export default function Beranda() {
                                   {n.nomor} · {namaCustomer(n)}
                                 </span>
                                 {batal && <Badge varian="merah">Dibatalkan</Badge>}
+                                {belumLunas(n, n.pelunasan) && <Badge varian="emas">Belum lunas</Badge>}
                               </span>
                               <span className="truncate text-[12px] text-teks-2 tabular-nums">
                                 {NAMA_JENIS[n.jenis as JenisNota]} · {namaLogam(n)} · {kg(n.total_berat)}
@@ -227,5 +232,38 @@ export default function Beranda() {
         </div>
       </div>
     </>
+  )
+}
+
+/** Sisa DP yang belum dibayar (0012). Hanya tampil bila ada; ketuk → /sisa. */
+function KartuBelumLunas() {
+  const sisa = useSisaBelumLunas()
+  if (!sisa.data || sisa.data.length === 0) return null
+  const kolom = [
+    { label: 'Pembeli belum bayar', r: kelompokkanSisa(sisa.data, 'pembeli') },
+    { label: 'Belum dibayar ke penjual', r: kelompokkanSisa(sisa.data, 'penjual') },
+  ]
+  return (
+    <Link
+      to="/sisa"
+      className="flex flex-col gap-2 rounded-kartu border border-krem-garis bg-krem px-4 py-3 text-teks no-underline shadow-tipis hover:border-emas"
+    >
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-[15px] font-extrabold text-emas-gelap">Belum lunas (sisa DP)</span>
+        <span className="flex items-center gap-1 text-[13px] font-bold text-emas-gelap underline underline-offset-4">
+          Rincian
+          <Ikon nama="lanjut" ukuran={16} tebal={2} />
+        </span>
+      </span>
+      <span className="grid grid-cols-2 gap-3">
+        {kolom.map((k) => (
+          <span key={k.label} className="flex min-w-0 flex-col">
+            <span className="text-[12px] text-teks-2">{k.label}</span>
+            <span className="truncate text-[17px] font-extrabold tabular-nums">{rupiah(k.r.total)}</span>
+            <span className="text-[12px] text-teks-2">{k.r.jumlahNota} nota</span>
+          </span>
+        ))}
+      </span>
+    </Link>
   )
 }

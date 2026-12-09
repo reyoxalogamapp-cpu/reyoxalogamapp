@@ -29,9 +29,10 @@ insert into public.pengguna (email, nama, peran, aktif) values
 -- Angka sebelum file contoh ditambahkan (database lokal bisa sudah berisi file).
 create table uji.dasar as
 select
-  coalesce(sum((metadata ->> 'size')::bigint) filter (where bucket_id = 'foto-stok'), 0) as foto,
+  -- sum(bigint) bertipe numeric; di-cast supaya is() membandingkan bigint dengan bigint
+  coalesce(sum((metadata ->> 'size')::bigint) filter (where bucket_id = 'foto-stok'), 0)::bigint as foto,
   count(*) filter (where bucket_id = 'foto-stok' and name not like '%\_kecil.jpg') as jumlah,
-  coalesce(sum((metadata ->> 'size')::bigint) filter (where bucket_id <> 'foto-stok'), 0) as lain
+  coalesce(sum((metadata ->> 'size')::bigint) filter (where bucket_id <> 'foto-stok'), 0)::bigint as lain
 from storage.objects;
 grant select on uji.dasar to authenticated;
 

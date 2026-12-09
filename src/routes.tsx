@@ -21,6 +21,7 @@ import { PengaturanLogam } from './pages/pengaturan/JenisLogam'
 import { PengaturanKas } from './pages/pengaturan/KasAwal'
 import { PengaturanPenyimpanan } from './pages/pengaturan/Penyimpanan'
 import { PengaturanStokAwal } from './pages/pengaturan/StokAwal'
+import SisaBelumLunas from './pages/SisaBelumLunas'
 import TidakDitemukan from './pages/TidakDitemukan'
 
 /**
@@ -51,6 +52,7 @@ export const router = createBrowserRouter([
               { path: 'nota/baru', Component: NotaBaru, handle: { judul: 'Nota baru' } },
               { path: 'nota/:id', Component: NotaDetail, handle: { judul: 'Nota' } },
               { path: 'audit', Component: Audit, handle: { judul: 'Audit & keuntungan' } },
+              { path: 'sisa', Component: SisaBelumLunas, handle: { judul: 'Belum lunas' } },
               {
                 Component: KhususOwner,
                 children: [

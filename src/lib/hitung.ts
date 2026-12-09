@@ -283,6 +283,17 @@ export interface MasukanRingkasan {
   ambilUang: number
   nilaiStokAwal: number
   nilaiStokAkhir: number
+  /** Uang dibayar saat nota (0012). Kosong = lunas penuh: sama dengan penjualan / pembelian / untung langsung. */
+  uangJual?: number
+  uangBeli?: number
+  uangLangsung?: number
+  pelunasanMasuk?: number
+  pelunasanKeluar?: number
+  /** Sisa DP belum dibayar pembeli (piutang) dan ke penjual (hutang), awal & akhir bulan */
+  piutangAwal?: number
+  piutangAkhir?: number
+  hutangAwal?: number
+  hutangAkhir?: number
 }
 
 export interface Ringkasan {
@@ -295,24 +306,34 @@ export interface Ringkasan {
 }
 
 /**
- * Laba, kas, dan neraca (SPEC 4, sama dengan ringkasan_bulan):
- * Laba = untung jual + untung langsung + selisih audit;
- * Kas = kas awal + jual − beli + untung langsung + tambah modal − ambil uang;
- * Kas + nilai stok = modal awal + tambah modal − ambil uang + laba.
+ * Laba, kas, dan neraca (SPEC 4 + 0012, sama dengan ringkasan_bulan):
+ * Laba = untung jual + untung langsung + selisih audit (tidak dipengaruhi DP);
+ * Kas = kas awal + uang jual − uang beli + uang langsung + pelunasan masuk − pelunasan keluar + tambah modal − ambil uang;
+ * Kas + nilai stok + piutang = modal awal + tambah modal − ambil uang + laba + hutang,
+ * dengan modal awal = kas awal + nilai stok awal + piutang awal − hutang awal.
  */
 export function hitungRingkasan(m: MasukanRingkasan): Ringkasan {
   const laba = m.untungPenjualan + m.untungLangsung + m.selisihAudit
-  const kasAkhir = m.kasAwal + m.penjualan - m.pembelian + m.untungLangsung + m.tambahModal - m.ambilUang
-  const modalAwal = m.kasAwal + m.nilaiStokAwal
-  const totalHarta = kasAkhir + m.nilaiStokAkhir
-  const totalModalLaba = modalAwal + m.tambahModal - m.ambilUang + laba
+  const kasAkhir =
+    m.kasAwal +
+    (m.uangJual ?? m.penjualan) -
+    (m.uangBeli ?? m.pembelian) +
+    (m.uangLangsung ?? m.untungLangsung) +
+    (m.pelunasanMasuk ?? 0) -
+    (m.pelunasanKeluar ?? 0) +
+    m.tambahModal -
+    m.ambilUang
+  const modalAwal = m.kasAwal + m.nilaiStokAwal + (m.piutangAwal ?? 0) - (m.hutangAwal ?? 0)
+  const totalHarta = kasAkhir + m.nilaiStokAkhir + (m.piutangAkhir ?? 0)
+  const totalModalLaba = modalAwal + m.tambahModal - m.ambilUang + laba + (m.hutangAkhir ?? 0)
   return { laba, kasAkhir, modalAwal, totalHarta, totalModalLaba, seimbang: totalHarta === totalModalLaba }
 }
 
 // ---------------------------------------------------------------- DP (uang muka)
 
 /**
- * DP hanya keterangan di nota (total − DP = sisa); kas & laporan tetap menghitung total penuh.
+ * DP (uang muka): kas hanya menghitung DP; sisa (total − DP) tercatat belum lunas sampai
+ * dilunasi (0012, lihat lib/sisa.ts). DP kosong = lunas.
  * Aturan & pesan sama dengan simpan_nota (0008): DP tidak boleh lebih dari total.
  * `dpBeli` khusus transaksi langsung (DP ke penjual, dibanding total nota beli).
  */
