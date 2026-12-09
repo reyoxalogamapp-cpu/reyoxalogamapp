@@ -1,0 +1,349 @@
+/**
+ * Pengirim antrean (docs/RENCANA-TABLET.md 3.3).
+ *
+ * - Mengirim satu per satu sesuai urutan, di bawah kunci `navigator.locks` (satu pengirim untuk
+ *   semua tab). Server tetap menghitung stok, HPP, nomor, saldo, dan sisa.
+ * - Galat jaringan → item tetap 'menunggu', dicoba lagi dengan jeda 2 → 5 → 15 → 30 → 60 detik.
+ *   Item sesudahnya menunggu juga supaya urutan nota tidak berubah.
+ * - Ditolak database (raise exception: stok tidak cukup, saldo kurang, …) → 'perlu_dicek',
+ *   tidak dicoba ulang otomatis.
+ * - Sesi habis → `refreshSession()` sekali lalu coba lagi.
+ * - Kiriman ulang selalu membawa client_id yang sama, jadi server mengembalikan nota lama
+ *   (`sudah_ada: true`) dan tidak pernah membuat dobel.
+ */
+import { antrean as antreanAplikasi, type Antrean, type ItemAntrean, type ItemBaru } from './antrean'
+import { pesanGalatData } from './galatData'
+import { PESAN_KONEKSI } from './pesanAuth'
+import { queryClient } from './queryClient'
+import { aturSinyal, statusSinyal } from './sinyal'
+import { supabase } from './supabase'
+import { bulanIni } from './tanggal'
+import type { Json } from '../types/database'
+
+/** Galat dari PostgREST (`{ message, code, details, hint }`). */
+export interface GalatRpc {
+  message?: string
+  code?: string
+  details?: string | null
+  hint?: string | null
+}
+export interface JawabanRpc {
+  data: unknown
+  error: GalatRpc | null
+  /** Status HTTP; 0 = tidak sampai ke server (sinyal putus / batas waktu) */
+  status: number
+}
+
+/**
+ * - jaringan: tidak sampai ke server → coba lagi
+ * - sesi: token login habis → segarkan sesi lalu coba lagi
+ * - bentrok: client_id sama sedang dicatat permintaan lain (23505) → coba lagi, nanti dapat sudah_ada
+ * - server: server sedang bermasalah (5xx) → coba lagi, dibatasi
+ * - ditolak: database menolak isinya → perlu dicek
+ */
+export type Golongan = 'jaringan' | 'sesi' | 'bentrok' | 'server' | 'ditolak'
+
+const POLA_JARINGAN = /failed to fetch|networkerror|load failed|network request failed|aborterror|timeouterror|aborted/i
+
+export function golongkanGalat(error: GalatRpc, status: number): Golongan {
+  const kode = error.code ?? ''
+  if (status === 0 || (!kode && POLA_JARINGAN.test(error.message ?? ''))) return 'jaringan'
+  if (kode === '23505') return 'bentrok'
+  if (status === 401 || kode === '42501' || kode.startsWith('PGRST3') || /\bjwt\b/i.test(error.message ?? '')) return 'sesi'
+  if (status >= 500 || status === 408 || status === 429 || kode.startsWith('PGRST0')) return 'server'
+  return 'ditolak'
+}
+
+/** Jeda setelah percobaan gagal ke-n (1, 2, 3, …): 2 → 5 → 15 → 30 → 60 detik. */
+export const JEDA_MS = [2_000, 5_000, 15_000, 30_000, 60_000]
+export function jedaSetelah(percobaan: number): number {
+  return JEDA_MS[Math.min(Math.max(percobaan, 1), JEDA_MS.length) - 1]
+}
+/** Server 5xx berulang sebanyak ini → perlu dicek (galat jaringan dicoba terus tanpa batas). */
+export const MAKS_PERCOBAAN_SERVER = 10
+/** Nota yang terkirim kurang dari ini setelah dibuat memakai jam server, bukan jam perangkat. */
+export const BATAS_SEGERA_MS = 60_000
+/** Batas waktu satu kiriman. Lewat dari ini dianggap sinyal putus (aman: kiriman ulang tidak dobel). */
+export const BATAS_WAKTU_MS = 15_000
+const BATAS_WAKTU_PING_MS = 5_000
+
+/** Kunci cache yang disegarkan setelah terkirim (sama seperti useSimpanNota / useSimpanAudit). */
+export const KUNCI_SEGAR: Record<'nota' | 'audit', string[]> = {
+  nota: ['barang', 'ada-transaksi', 'customer', 'customer-terakhir', 'nota', 'ringkasan', 'buku', 'sisa', 'saldo'],
+  audit: ['barang', 'ada-transaksi', 'audit', 'ringkasan', 'buku'],
+}
+
+/**
+ * Isi yang dikirim ke server. client_id selalu ikut. Jam perangkat (`tanggal`) hanya untuk nota
+ * yang memang tertahan (lebih dari 1 menit) dan masih di bulan yang sama (Asia/Jakarta) dengan
+ * saat dikirim: nota yang langsung terkirim memakai jam server (jam tablet bisa salah), dan nota
+ * yang melewati pergantian bulan tidak mundur ke bulan lalu (stok awal bulan di Buku stok tetap
+ * benar). Audit selalu memakai tanggal server.
+ */
+export function isiKirim(item: ItemAntrean, sekarang: number): Record<string, unknown> {
+  const { tanggal: _abaikan, ...isi } = item.payload
+  const p: Record<string, unknown> = { ...isi, client_id: item.client_id }
+  if (item.jenis === 'nota') {
+    const dibuat = Date.parse(item.dibuat)
+    if (sekarang - dibuat > BATAS_SEGERA_MS && bulanIni(new Date(dibuat)) === bulanIni(new Date(sekarang))) {
+      p.tanggal = item.dibuat
+    }
+  }
+  return p
+}
+
+/** Jalur ke server. Diganti tiruan di tes. */
+export interface Kurir {
+  rpc(nama: 'simpan_nota' | 'simpan_audit', p: Record<string, unknown>): Promise<JawabanRpc>
+  ping(): Promise<boolean>
+  segarkanSesi(): Promise<boolean>
+}
+
+export function batasWaktu(ms: number): AbortSignal {
+  if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms)
+  const c = new AbortController()
+  setTimeout(() => c.abort(), ms)
+  return c.signal
+}
+
+export const kurirSupabase: Kurir = {
+  async rpc(nama, p) {
+    const args = { p: p as Json }
+    const r =
+      nama === 'simpan_nota'
+        ? await supabase.rpc('simpan_nota', args).abortSignal(batasWaktu(BATAS_WAKTU_MS))
+        : await supabase.rpc('simpan_audit', args).abortSignal(batasWaktu(BATAS_WAKTU_MS))
+    return { data: r.data, error: r.error, status: r.status }
+  },
+  async ping() {
+    try {
+      const { error } = await supabase.rpc('ping').abortSignal(batasWaktu(BATAS_WAKTU_PING_MS))
+      return !error
+    } catch {
+      return false
+    }
+  },
+  async segarkanSesi() {
+    try {
+      const { error } = await supabase.auth.refreshSession()
+      return !error
+    } catch {
+      return false
+    }
+  },
+}
+
+type HasilKirim = { golongan: 'terkirim'; data: unknown } | { golongan: Golongan; galat: GalatRpc }
+
+async function kirimSatu(item: ItemAntrean, kurir: Kurir, sekarang: number): Promise<HasilKirim> {
+  const nama = item.jenis === 'nota' ? 'simpan_nota' : 'simpan_audit'
+  const kirim = async (): Promise<HasilKirim> => {
+    let j: JawabanRpc
+    try {
+      j = await kurir.rpc(nama, isiKirim(item, sekarang))
+    } catch (e) {
+      j = { data: null, error: { message: e instanceof Error ? `${e.name}: ${e.message}` : String(e) }, status: 0 }
+    }
+    return j.error ? { golongan: golongkanGalat(j.error, j.status), galat: j.error } : { golongan: 'terkirim', data: j.data }
+  }
+  const r = await kirim()
+  if (r.golongan !== 'sesi') return r
+  // Token habis: segarkan sekali. Gagal disegarkan (offline / belum masuk lagi) → tetap menunggu.
+  if (!(await kurir.segarkanSesi())) return r
+  const ulang = await kirim()
+  return ulang.golongan === 'sesi' ? { golongan: 'ditolak', galat: (ulang as { galat: GalatRpc }).galat } : ulang
+}
+
+export type HasilItem =
+  | { status: 'terkirim'; data: unknown }
+  | { status: 'antre'; galat: GalatRpc }
+  | { status: 'ditolak'; galat: GalatRpc }
+
+export interface OpsiJalan {
+  /** Abaikan jeda tunggu (mis. tombol Simpan / Kirim sekarang, atau ping baru saja berhasil) */
+  paksa?: boolean
+  /** Bila pengirim lain sedang jalan: true = lewati putaran ini, false = tunggu giliran */
+  lewatiBilaSibuk?: boolean
+  sekarang?: () => number
+  setelahTerkirim?: (item: ItemAntrean, data: unknown) => unknown
+}
+
+const NAMA_KUNCI = 'reyoxa-kirim-antrean'
+let rantaiCadangan: Promise<unknown> = Promise.resolve()
+
+/** Satu pengirim untuk semua tab (Web Locks). Cadangan: rantai promise di tab ini. */
+async function denganKunci<T>(lewatiBilaSibuk: boolean, f: () => Promise<T>): Promise<T | null> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+  if (locks?.request) {
+    return locks.request(NAMA_KUNCI, { ifAvailable: lewatiBilaSibuk }, async (kunci) => (kunci ? f() : null))
+  }
+  const jalan = rantaiCadangan.then(f, f)
+  rantaiCadangan = jalan.catch(() => undefined)
+  return jalan
+}
+
+/** Pesan untuk pengguna dari galat kiriman. */
+export function pesanKiriman(galat: GalatRpc, golongan: Golongan): string {
+  if (golongan === 'jaringan') return PESAN_KONEKSI
+  if (golongan === 'sesi') return 'Sesi masuk berakhir. Masuk lagi supaya nota terkirim.'
+  if (golongan === 'server' || golongan === 'bentrok') return 'Server sedang sibuk. Dicoba lagi otomatis.'
+  return pesanGalatData(galat)
+}
+
+/**
+ * Kirim isi antrean sesuai urutan. Mengembalikan hasil per client_id untuk item yang dicoba.
+ * Berhenti pada galat jaringan pertama supaya urutan tetap.
+ */
+export async function jalankanAntrean(a: Antrean, kurir: Kurir, opsi: OpsiJalan = {}): Promise<Map<string, HasilItem>> {
+  const hasil = new Map<string, HasilItem>()
+  const jam = opsi.sekarang ?? Date.now
+  await denganKunci(opsi.lewatiBilaSibuk ?? false, async () => {
+    for (const item of await a.daftar()) {
+      // 'mengirim' di sini pasti sisa kiriman yang terputus (aplikasi ditutup): kunci sedang kita pegang.
+      if (item.status === 'perlu_dicek' || item.jenis === 'foto') continue
+      const kini = jam()
+      if (!opsi.paksa && (item.coba_lagi_pada ?? 0) > kini) break
+      await a.ubah(item.client_id, { status: 'mengirim' })
+      const r = await kirimSatu(item, kurir, kini)
+      const percobaan = item.percobaan + 1
+
+      if (r.golongan === 'terkirim') {
+        await a.hapus(item.client_id)
+        aturSinyal('online')
+        hasil.set(item.client_id, { status: 'terkirim', data: r.data })
+        await opsi.setelahTerkirim?.(item, r.data)
+        continue
+      }
+      const { galat } = r as { galat: GalatRpc }
+      if (r.golongan === 'ditolak' || (r.golongan === 'server' && percobaan >= MAKS_PERCOBAAN_SERVER)) {
+        await a.ubah(item.client_id, {
+          status: 'perlu_dicek',
+          percobaan,
+          pesan_error: pesanKiriman(galat, r.golongan),
+          coba_lagi_pada: undefined,
+        })
+        hasil.set(item.client_id, { status: 'ditolak', galat })
+        continue
+      }
+      await a.ubah(item.client_id, {
+        status: 'menunggu',
+        percobaan,
+        pesan_error: pesanKiriman(galat, r.golongan),
+        coba_lagi_pada: kini + jedaSetelah(percobaan),
+      })
+      if (r.golongan === 'jaringan') aturSinyal('offline')
+      hasil.set(item.client_id, { status: 'antre', galat })
+      break
+    }
+  })
+  return hasil
+}
+
+/** Segarkan cache halaman setelah item terkirim. */
+export function segarkanSetelahKirim(item: ItemAntrean) {
+  const kunci = item.jenis === 'audit' ? KUNCI_SEGAR.audit : KUNCI_SEGAR.nota
+  return Promise.all(kunci.map((k) => queryClient.invalidateQueries({ queryKey: [k] })))
+}
+
+export type HasilSimpan = { antre: false; data: unknown } | { antre: true; client_id: string }
+
+/**
+ * Dipakai tombol Simpan: item ditulis ke antrean dulu, lalu antrean dijalankan (item lama lebih
+ * dulu). Terkirim → data dari server. Sinyal putus → `{ antre: true }` dan item tetap di antrean.
+ * Ditolak database → item dibuang dan galatnya dilempar, supaya form yang masih terbuka bisa
+ * menampilkannya seperti biasa.
+ */
+export async function simpanLewatAntrean(
+  baru: ItemBaru,
+  a: Antrean = antreanAplikasi,
+  kurir: Kurir = kurirSupabase,
+  opsi: OpsiJalan = { setelahTerkirim: segarkanSetelahKirim },
+): Promise<HasilSimpan> {
+  await a.tambah(baru)
+  // Sudah diketahui putus: jangan membuat kasir menunggu batas waktu. Pengirim di latar
+  // mengecek sinyal (ping) dan mengirimnya begitu tersambung.
+  if (statusSinyal() === 'offline') {
+    void kirimSekarang()
+    return { antre: true, client_id: baru.client_id }
+  }
+  const hasil = await jalankanAntrean(a, kurir, { ...opsi, paksa: true, lewatiBilaSibuk: false })
+  const h = hasil.get(baru.client_id)
+  if (h?.status === 'terkirim') return { antre: false, data: h.data }
+  if (h?.status === 'ditolak') {
+    await a.hapus(baru.client_id)
+    throw h.galat
+  }
+  return { antre: true, client_id: baru.client_id }
+}
+
+/** Ada item yang masih bisa dikirim otomatis (bukan 'perlu_dicek')? */
+async function adaYangMenunggu(a: Antrean): Promise<boolean> {
+  return (await a.daftar()).some((i) => i.status !== 'perlu_dicek' && i.jenis !== 'foto')
+}
+
+/** Selang pemeriksaan selama antrean tidak kosong. */
+export const SELANG_MS = 15_000
+let putaranAktif: ((paksa: boolean) => Promise<void>) | null = null
+
+/** Tombol "Kirim sekarang": kirim tanpa menunggu jeda. */
+export function kirimSekarang(): Promise<void> {
+  return putaranAktif ? putaranAktif(true) : Promise.resolve()
+}
+
+/**
+ * Jalankan pengirim di latar: saat aplikasi dibuka, saat event `online`, saat aplikasi terlihat
+ * lagi, saat isi antrean berubah, dan paling lama tiap 15 detik selama antrean tidak kosong.
+ * Mengembalikan fungsi untuk menghentikannya.
+ */
+export function mulaiPengirim(a: Antrean = antreanAplikasi, kurir: Kurir = kurirSupabase): () => void {
+  let berhenti = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  async function jadwalkan() {
+    clearTimeout(timer)
+    if (berhenti) return
+    const tunggu = (await a.daftar()).filter((i) => i.status !== 'perlu_dicek' && i.jenis !== 'foto')
+    if (berhenti || tunggu.length === 0) return
+    const berikut = Math.min(...tunggu.map((i) => i.coba_lagi_pada ?? 0))
+    const jeda = statusSinyal() === 'offline' ? SELANG_MS : Math.min(Math.max(berikut - Date.now(), 1_000), SELANG_MS)
+    timer = setTimeout(() => void putaran(false), jeda)
+  }
+
+  async function putaran(paksa: boolean) {
+    if (berhenti) return
+    try {
+      if (!(await adaYangMenunggu(a))) return
+      // Offline: kirim hanya setelah ping berhasil (Wi-Fi tersambung belum tentu ada internet).
+      if (statusSinyal() === 'offline') {
+        if (!(await kurir.ping())) return
+        aturSinyal('online')
+        paksa = true
+      }
+      await jalankanAntrean(a, kurir, { paksa, lewatiBilaSibuk: true, setelahTerkirim: segarkanSetelahKirim })
+    } catch {
+      // Dicoba lagi di putaran berikutnya.
+    } finally {
+      void jadwalkan()
+    }
+  }
+
+  const saatOnline = () => void putaran(true)
+  const saatOffline = () => aturSinyal('offline')
+  const saatTerlihat = () => document.visibilityState === 'visible' && void putaran(false)
+  window.addEventListener('online', saatOnline)
+  window.addEventListener('offline', saatOffline)
+  document.addEventListener('visibilitychange', saatTerlihat)
+  const lepas = a.dengar(() => void jadwalkan())
+  putaranAktif = putaran
+  void putaran(false)
+
+  return () => {
+    berhenti = true
+    clearTimeout(timer)
+    window.removeEventListener('online', saatOnline)
+    window.removeEventListener('offline', saatOffline)
+    document.removeEventListener('visibilitychange', saatTerlihat)
+    lepas()
+    if (putaranAktif === putaran) putaranAktif = null
+  }
+}

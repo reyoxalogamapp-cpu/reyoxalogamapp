@@ -11,6 +11,7 @@ import { MonthPicker } from '../components/MonthPicker'
 import { usePesan } from '../components/Pesan'
 import { StatCard } from '../components/StatCard'
 import { Tombol, kelasTombol } from '../components/Tombol'
+import { buatClientId } from '../lib/antrean'
 import { GalatStokBerubah, useSimpanAudit, useUntungLangsung } from '../hooks/queries/audit'
 import { useBarang, type Barang } from '../hooks/queries/barang'
 import { usePeran } from '../hooks/usePeran'
@@ -33,6 +34,8 @@ export default function Audit() {
   const [fisik, setFisik] = useState<Record<number, number | null>>({})
   const [tanya, setTanya] = useState(false)
   const sedangSimpan = useRef(false)
+  /** 0014: dibuat sekali per penekanan Simpan; kiriman ulang dari antrean memakai id yang sama */
+  const clientId = useRef<string | null>(null)
   const pesan = usePesan()
 
   // Logam aktif, ditambah logam nonaktif yang masih punya stok (supaya bisa dinolkan).
@@ -61,19 +64,27 @@ export default function Audit() {
     // Ketukan ganda: hanya satu audit yang tersimpan
     if (sedangSimpan.current) return
     sedangSimpan.current = true
+    clientId.current ??= buatClientId()
     const ditimbang = daftar.filter((b) => fisik[b.id] != null)
     simpan.mutate(
       {
+        client_id: clientId.current,
         items: ditimbang.map((b) => ({ barang_id: b.id, fisik_kg: fisik[b.id] as number })),
         sistem: new Map(ditimbang.map((b) => [b.id, b.stok_kg])),
       },
       {
-        onSuccess: () => {
+        onSuccess: (r) => {
           setFisik({})
-          pesan.sukses('Audit tersimpan. Stok sistem sudah disesuaikan ke hasil timbang.')
+          if (r.antre)
+            pesan.atur({
+              varian: 'info',
+              teks: 'Sinyal putus. Audit disimpan di perangkat dan dikirim otomatis saat sinyal kembali.',
+            })
+          else pesan.sukses('Audit tersimpan. Stok sistem sudah disesuaikan ke hasil timbang.')
         },
         onError: (e) => pesan.galat(e instanceof GalatStokBerubah ? e.message : pesanGalatData(e)),
         onSettled: () => {
+          clientId.current = null
           sedangSimpan.current = false
           setTanya(false)
         },

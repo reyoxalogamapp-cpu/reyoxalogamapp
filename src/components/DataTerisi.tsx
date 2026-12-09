@@ -4,7 +4,11 @@ import { pesanGalatMuat } from '../lib/galatData'
 import { Pesan } from './Pesan'
 import { Tombol } from './Tombol'
 
-/** Tampilkan "Memuat…" / galat + "Coba lagi" / isi, untuk satu query. */
+/**
+ * Tampilkan "Memuat…" / galat + "Coba lagi" / isi, untuk satu query.
+ * Bila data sebelumnya sudah ada lalu pemuatan ulang gagal (mis. sinyal putus di tablet), isi lama
+ * tetap tampil — form yang sedang diisi tidak boleh hilang (docs/RENCANA-TABLET.md 3).
+ */
 export function DataTerisi<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
   if (query.isPending) {
     return (
@@ -13,7 +17,7 @@ export function DataTerisi<T>({ query, children }: { query: UseQueryResult<T>; c
       </p>
     )
   }
-  if (query.isError) {
+  if (query.isError && query.data === undefined) {
     return (
       <div className="flex flex-col gap-2">
         <Pesan varian="galat">{pesanGalatMuat(query.error)}</Pesan>
@@ -23,5 +27,5 @@ export function DataTerisi<T>({ query, children }: { query: UseQueryResult<T>; c
       </div>
     )
   }
-  return <>{children(query.data)}</>
+  return <>{children(query.data as T)}</>
 }

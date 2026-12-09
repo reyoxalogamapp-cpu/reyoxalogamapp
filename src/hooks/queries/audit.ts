@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { persepuluh } from '../../lib/hitung'
+import { BATAS_WAKTU_MS, KUNCI_SEGAR, batasWaktu, golongkanGalat, simpanLewatAntrean } from '../../lib/kirimAntrean'
+import { statusSinyal } from '../../lib/sinyal'
 import { supabase } from '../../lib/supabase'
 import { rentangBulan } from '../../lib/tanggal'
-import type { Json } from '../../types/database'
 
 /** Stok sistem berubah antara halaman dibuka dan tombol Simpan diketuk. */
 export class GalatStokBerubah extends Error {
@@ -15,44 +16,52 @@ export interface IsiAudit {
   items: { barang_id: number; fisik_kg: number }[]
   /** Stok sistem yang terlihat di layar saat menimbang (barang_id → kg) */
   sistem: Map<number, number>
+  /** 0014: UUID dibuat sekali per penekanan Simpan; kiriman ulang dari antrean tidak dobel. */
+  client_id: string
 }
+
+/** Hasil simpan audit: id dari server, atau tersimpan di antrean perangkat saat sinyal putus. */
+export type HasilSimpanAudit = { antre: false; id: number } | { antre: true; client_id: string }
 
 /**
  * Simpan audit lewat RPC `simpan_audit` (AGENTS.md: stok hanya diubah fungsi database).
  * simpan_audit memakai stok saat disimpan; kalau stok sudah berubah sejak dilihat
  * (mis. nota baru dari HP lain), simpan dibatalkan supaya selisih yang dicatat sama
  * dengan yang dilihat.
+ *
+ * Sinyal putus (RENCANA-TABLET 3.3): stok tidak bisa dicek ulang, audit masuk antrean dan
+ * selisihnya dihitung server dari stok saat audit itu terkirim.
  */
 export function useSimpanAudit() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ items, sistem }: IsiAudit): Promise<number> => {
-      const kini = await supabase
-        .from('barang')
-        .select('id, stok_kg')
-        .in(
-          'id',
-          items.map((i) => i.barang_id),
-        )
-      if (kini.error) throw kini.error
-      const berubah = kini.data.some((b) => {
-        const dilihat = sistem.get(b.id)
-        return dilihat == null || persepuluh(b.stok_kg) !== persepuluh(dilihat)
-      })
-      if (berubah || kini.data.length !== items.length) throw new GalatStokBerubah()
-
-      const { data, error } = await supabase.rpc('simpan_audit', { p: { items } as unknown as Json })
-      if (error) throw error
-      return data
+    mutationFn: async ({ items, sistem, client_id }: IsiAudit): Promise<HasilSimpanAudit> => {
+      if (statusSinyal() === 'online') {
+        const kini = await supabase
+          .from('barang')
+          .select('id, stok_kg')
+          .in(
+            'id',
+            items.map((i) => i.barang_id),
+          )
+          .retry(false)
+          .abortSignal(batasWaktu(BATAS_WAKTU_MS))
+        if (kini.error) {
+          // Sinyal putus saat mengecek stok → lanjut ke antrean; galat lain tetap ditampilkan.
+          if (golongkanGalat(kini.error, kini.status) !== 'jaringan') throw kini.error
+        } else {
+          const berubah = kini.data.some((b) => {
+            const dilihat = sistem.get(b.id)
+            return dilihat == null || persepuluh(b.stok_kg) !== persepuluh(dilihat)
+          })
+          if (berubah || kini.data.length !== items.length) throw new GalatStokBerubah()
+        }
+      }
+      const r = await simpanLewatAntrean({ client_id, jenis: 'audit', payload: { items } })
+      return r.antre ? r : { antre: false, id: r.data as number }
     },
-    onSettled: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: ['barang'] }),
-        qc.invalidateQueries({ queryKey: ['ada-transaksi'] }),
-        qc.invalidateQueries({ queryKey: ['audit'] }),
-        qc.invalidateQueries({ queryKey: ['ringkasan'] }),
-        qc.invalidateQueries({ queryKey: ['buku'] }),
-      ]),
+    // Masuk antrean = server belum berubah; disegarkan oleh pengirim saat terkirim.
+    onSettled: (r) => (r?.antre ? undefined : Promise.all(KUNCI_SEGAR.audit.map((k) => qc.invalidateQueries({ queryKey: [k] })))),
   })
 }
 

@@ -20,6 +20,7 @@ import { useSimpanNota } from '../hooks/queries/nota'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import { useSaldoCustomer } from '../hooks/queries/saldo'
 import { useAkun } from '../hooks/usePeran'
+import { buatClientId } from '../lib/antrean'
 import { angka, angkaKg, rupiah } from '../lib/format'
 import { pesanGalatData } from '../lib/galatData'
 import {
@@ -69,9 +70,19 @@ export default function NotaBaru() {
   const barang = useBarang()
   const [jenisTunda, setJenisTunda] = useState<JenisNota | null>(null)
   const [kosongkan, setKosongkan] = useState(0)
+  /** Nota terakhir masuk antrean perangkat karena sinyal putus (RENCANA-TABLET 3.3). */
+  const [diAntre, setDiAntre] = useState(false)
   const jumlahBaris = useRef(0)
 
+  function notaDiAntre() {
+    jumlahBaris.current = 0
+    setKosongkan((k) => k + 1) // form dikosongkan untuk nota berikutnya
+    setDiAntre(true)
+    window.scrollTo({ top: 0 })
+  }
+
   function gantiJenis(j: JenisNota) {
+    setDiAntre(false)
     setJenisTunda(null)
     jumlahBaris.current = 0
     setKosongkan((k) => k + 1) // form dibuat ulang: baris & isian kosong
@@ -109,6 +120,11 @@ export default function NotaBaru() {
       </header>
 
       <div className="px-4 pt-3 pb-28 tablet:px-5 tablet:pt-4 tablet:pb-6 desktop:px-9 desktop:pt-5">
+        {diAntre && (
+          <div className="mb-3">
+            <Pesan varian="info">Sinyal putus. Nota disimpan di perangkat dan dikirim otomatis saat sinyal kembali.</Pesan>
+          </div>
+        )}
         <DataTerisi query={barang}>
           {(semua) => (
             <FormNota
@@ -116,6 +132,7 @@ export default function NotaBaru() {
               jenis={jenis}
               barang={semua}
               onJumlahBaris={(n) => (jumlahBaris.current = n)}
+              onAntre={notaDiAntre}
             />
           )}
         </DataTerisi>
@@ -134,7 +151,18 @@ export default function NotaBaru() {
   )
 }
 
-function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: Barang[]; onJumlahBaris: (n: number) => void }) {
+function FormNota({
+  jenis,
+  barang,
+  onJumlahBaris,
+  onAntre,
+}: {
+  jenis: JenisNota
+  barang: Barang[]
+  onJumlahBaris: (n: number) => void
+  /** Sinyal putus: nota masuk antrean perangkat (belum punya nomor) */
+  onAntre: () => void
+}) {
   const navigate = useNavigate()
   const akun = useAkun()
   const usaha = usePengaturan().data
@@ -162,6 +190,8 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
   const [galat, setGalat] = useState<string | null>(null)
   const kunci = useRef(1)
   const sedangSimpan = useRef(false)
+  /** 0014: dibuat sekali per penekanan Simpan; kiriman ulang dari antrean memakai id yang sama */
+  const clientId = useRef<string | null>(null)
   const kotorRef = useRef<HTMLInputElement>(null)
 
   function setBaris(baru: BarisNota[]) {
@@ -324,9 +354,11 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
       return
     }
     sedangSimpan.current = true
+    clientId.current ??= buatClientId()
     setGalat(null)
     simpanNota.mutate(
       {
+        client_id: clientId.current,
         jenis,
         penjual_id: jenis !== 'jual' ? penjual!.id : null,
         pembeli_id: jenis !== 'beli' ? pembeli!.id : null,
@@ -344,9 +376,18 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
         })),
       },
       {
-        onSuccess: (r) => navigate(`/nota/${r.id}`, { replace: true }),
+        onSuccess: (r) => {
+          if (r.antre) {
+            sedangSimpan.current = false
+            clientId.current = null
+            onAntre()
+            return
+          }
+          navigate(`/nota/${r.id}`, { replace: true })
+        },
         onError: (g) => {
           sedangSimpan.current = false
+          clientId.current = null // ditolak dan tidak tersimpan: penekanan berikutnya = nota baru
           setGalat(pesanGalatData(g))
         },
       },

@@ -1,10 +1,10 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { JenisNota } from '../../lib/hitung'
 import { PILIH_NOTA_RINGKAS, type NotaRingkas } from '../../lib/notaRingkas'
+import { KUNCI_SEGAR, simpanLewatAntrean } from '../../lib/kirimAntrean'
 import { supabase } from '../../lib/supabase'
 import { tujuhHari } from '../../lib/grafik'
 import { geserHari, hariIniJakarta } from '../../lib/tanggal'
-import type { Json } from '../../types/database'
 
 export interface IsiSimpanNota {
   jenis: JenisNota
@@ -31,34 +31,34 @@ export interface IsiSimpanNota {
 
 /** Hasil RPC simpan_nota. sudah_ada: nota dengan client_id itu sudah tersimpan sebelumnya (0014). */
 export interface HasilSimpanNota {
+  antre?: false
   id: number
   nomor: string
   sudah_ada?: boolean
 }
+/** Sinyal putus: nota tersimpan di antrean perangkat dan dikirim otomatis (lib/kirimAntrean.ts). */
+export interface NotaDiAntre {
+  antre: true
+  client_id: string
+}
 
 /**
  * Simpan nota lewat RPC `simpan_nota` (AGENTS.md: stok, HPP, nomor, dan total hanya
- * dihitung database). Mengembalikan { id, nomor }.
+ * dihitung database), melalui antrean perangkat (RENCANA-TABLET 3.3):
+ * - online → { id, nomor } seperti biasa;
+ * - galat jaringan → { antre: true, client_id }, dikirim otomatis saat sinyal kembali;
+ * - ditolak database → galat dilempar seperti biasa.
+ * client_id dibuat sekali per penekanan Simpan (NotaBaru), jadi kiriman ulang tidak dobel.
  */
 export function useSimpanNota() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (isi: IsiSimpanNota): Promise<HasilSimpanNota> => {
-      const { data, error } = await supabase.rpc('simpan_nota', { p: isi as unknown as Json })
-      if (error) throw error
-      return data as unknown as HasilSimpanNota
+    mutationFn: async ({ client_id, ...isi }: IsiSimpanNota & { client_id: string }): Promise<HasilSimpanNota | NotaDiAntre> => {
+      const r = await simpanLewatAntrean({ client_id, jenis: 'nota', payload: isi as unknown as Record<string, unknown> })
+      return r.antre ? r : (r.data as HasilSimpanNota)
     },
-    onSettled: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: ['barang'] }),
-        qc.invalidateQueries({ queryKey: ['ada-transaksi'] }),
-        qc.invalidateQueries({ queryKey: ['customer-terakhir'] }),
-        qc.invalidateQueries({ queryKey: ['nota'] }),
-        qc.invalidateQueries({ queryKey: ['ringkasan'] }),
-        qc.invalidateQueries({ queryKey: ['buku'] }),
-        qc.invalidateQueries({ queryKey: ['sisa'] }),
-        qc.invalidateQueries({ queryKey: ['saldo'] }),
-      ]),
+    // Masuk antrean = server belum berubah; disegarkan oleh pengirim saat terkirim.
+    onSettled: (r) => (r?.antre ? undefined : Promise.all(KUNCI_SEGAR.nota.map((k) => qc.invalidateQueries({ queryKey: [k] })))),
   })
 }
 
