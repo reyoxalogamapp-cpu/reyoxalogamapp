@@ -1,6 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useCustomer, useCustomerTerakhir, useTambahCustomer, useUbahCustomer, type Customer } from '../hooks/queries/customer'
+import { useSinyal } from '../hooks/useAntrean'
+import { MAKS_NAMA_CUSTOMER, customerSementara, sementara } from '../lib/draftNota'
 import { pesanGalatData } from '../lib/galatData'
+import { statusSinyal } from '../lib/sinyal'
+import { Badge } from './Badge'
 import { Pesan } from './Pesan'
 
 const MAKS_HASIL = 6
@@ -26,6 +30,9 @@ const normal = (s: string) => s.trim().toLowerCase()
  * Pemilih customer (SPEC 7.1 & 8.4 `CustomerPicker`): bottom sheet di HP, popover di
  * tablet/desktop. Kolom cari, maks. 6 hasil (yang terakhir dipakai di atas), dan
  * `+ Buat nama baru "<teks>"` bila teks tidak persis sama dengan nama yang ada.
+ *
+ * Sinyal putus (RENCANA-TABLET 3.3): nama baru dipakai sebagai customer sementara (badge "Baru")
+ * dan dikirim sebagai nama; server mencari nama yang sama atau membuatnya saat nota terkirim.
  */
 export function CustomerPicker({ label, judul, terpilih, onPilih, kecuali, labelSamping = false, ringkas = false }: Props) {
   const id = useId()
@@ -64,8 +71,9 @@ export function CustomerPicker({ label, judul, terpilih, onPilih, kecuali, label
           ringkas ? 'px-2.5 text-[14px]' : 'px-3.5 text-[15px]'
         }`}
       >
-        <span id={`${id}-nilai`} className={`truncate ${terpilih ? '' : 'font-semibold text-teks-2'}`}>
-          {terpilih ? terpilih.nama : 'Pilih nama'}
+        <span id={`${id}-nilai`} className="flex min-w-0 items-center gap-2">
+          <span className={`truncate ${terpilih ? '' : 'font-semibold text-teks-2'}`}>{terpilih ? terpilih.nama : 'Pilih nama'}</span>
+          {sementara(terpilih) && <Badge varian="emas">Baru</Badge>}
         </span>
         <span className="shrink-0 text-[13px] text-emas-tua">{ringkas ? '▾' : terpilih ? 'Ganti ▾' : 'Pilih / buat baru ▾'}</span>
       </button>
@@ -106,6 +114,7 @@ function IsiPicker({
   const terakhir = useCustomerTerakhir().data ?? []
   const tambah = useTambahCustomer()
   const ubah = useUbahCustomer()
+  const sinyal = useSinyal()
   const [q, setQ] = useState('')
   const [galat, setGalat] = useState<string | null>(null)
 
@@ -126,9 +135,25 @@ function IsiPicker({
 
   function buat() {
     setGalat(null)
+    const nama = q.trim()
+    if (nama.length > MAKS_NAMA_CUSTOMER) {
+      setGalat(`Nama terlalu panjang (maksimal ${MAKS_NAMA_CUSTOMER} huruf).`)
+      return
+    }
+    // Sinyal putus: belum bisa dicatat di server → dipakai sebagai nama, dicatat saat nota terkirim.
+    if (statusSinyal() === 'offline') {
+      onPilih(customerSementara(nama))
+      return
+    }
     tambah.mutate(
-      { nama: q.trim(), no_hp: null, alamat: null, catatan: null },
-      { onSuccess: onPilih, onError: (g) => setGalat(pesanGalatData(g, 'Nama customer ini sudah ada.')) },
+      { nama, no_hp: null, alamat: null, catatan: null },
+      {
+        onSuccess: onPilih,
+        onError: (g) => {
+          if (statusSinyal() === 'offline') onPilih(customerSementara(nama))
+          else setGalat(pesanGalatData(g, 'Nama customer ini sudah ada.'))
+        },
+      },
     )
   }
 
@@ -195,6 +220,9 @@ function IsiPicker({
           >
             {tambah.isPending ? 'Menyimpan…' : `+ Buat nama baru "${q.trim()}"`}
           </button>
+        )}
+        {bisaBuat && sinyal === 'offline' && (
+          <p className="m-0 text-[13px] text-teks-2">Sinyal putus: nama baru dicatat saat nota terkirim.</p>
         )}
         {kembar && !kembar.aktif && (
           <button

@@ -26,9 +26,23 @@ export interface ItemAntrean {
   pesan_error?: string
   /** Jangan dicoba otomatis sebelum waktu ini (ms) — jeda setelah galat jaringan */
   coba_lagi_pada?: number
+  /** Ringkasan untuk Daftar nota selama belum terkirim (nama customer & logam saat disimpan) */
+  tampil?: TampilAntrean
 }
 
-export type ItemBaru = Pick<ItemAntrean, 'client_id' | 'jenis' | 'payload'> & { dibuat?: string }
+/** Yang ditampilkan di bagian "Belum terkirim" / "Perlu dicek" (RENCANA-TABLET 3.4). */
+export interface TampilAntrean {
+  penjual?: string | null
+  pembeli?: string | null
+  /** Nama logam, mis. "Tembaga, Kuningan" */
+  logam: string
+  /** kg, 1 desimal */
+  berat: number
+  /** Rupiah; audit = 0 */
+  total: number
+}
+
+export type ItemBaru = Pick<ItemAntrean, 'client_id' | 'jenis' | 'payload' | 'tampil'> & { dibuat?: string }
 
 /** Tempat penyimpanan item. IndexedDB di browser; memori untuk tes. */
 export interface Penyimpan {
@@ -138,6 +152,7 @@ export function buatAntrean(p: Penyimpan, saluran: string | null = 'reyoxa-antre
         urut: urutTerakhir,
         status: 'menunggu',
         percobaan: 0,
+        ...(baru.tampil ? { tampil: baru.tampil } : {}),
       }
       await p.simpan(item)
       kabari()

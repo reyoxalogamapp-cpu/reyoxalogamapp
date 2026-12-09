@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AngkaInput } from '../components/AngkaInput'
 import { BayarSisi } from '../components/BayarNota'
@@ -20,7 +21,8 @@ import { useSimpanNota } from '../hooks/queries/nota'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import { useSaldoCustomer } from '../hooks/queries/saldo'
 import { useAkun } from '../hooks/usePeran'
-import { buatClientId } from '../lib/antrean'
+import { antrean, buatClientId, type ItemAntrean } from '../lib/antrean'
+import { awalDariDraft, kolomCustomer, samaOrang, tampilNota, type AwalNota } from '../lib/draftNota'
 import { angka, angkaKg, rupiah } from '../lib/format'
 import { pesanGalatData } from '../lib/galatData'
 import {
@@ -74,10 +76,35 @@ export default function NotaBaru() {
   const [diAntre, setDiAntre] = useState(false)
   const jumlahBaris = useRef(0)
 
+  // ?ulang=<client_id>: draft "Perlu dicek" dibuka lagi dari Daftar nota (Ubah & kirim ulang, 3.4).
+  const ulangId = cari.get('ulang')
+  const [draft, setDraft] = useState<{ id: string; item: ItemAntrean | null } | null>(null)
+  useEffect(() => {
+    if (!ulangId) return
+    let hidup = true
+    antrean.ambil(ulangId).then(
+      (item) => {
+        if (!hidup) return
+        if (item && Array.isArray(item.payload.items)) jumlahBaris.current = item.payload.items.length
+        setDraft({ id: ulangId, item: item ?? null })
+      },
+      () => hidup && setDraft({ id: ulangId, item: null }),
+    )
+    return () => {
+      hidup = false
+    }
+  }, [ulangId])
+  const draftDimuat = !ulangId || draft?.id === ulangId
+  const itemDraft = ulangId && draft?.id === ulangId ? draft.item : null
+  // Hanya draft "Perlu dicek" (ditolak server, jadi pasti belum tersimpan) yang boleh diubah.
+  const draftUlang =
+    itemDraft?.status === 'perlu_dicek' && itemDraft.jenis === 'nota' && itemDraft.payload.jenis === jenis ? itemDraft : null
+
   function notaDiAntre() {
     jumlahBaris.current = 0
     setKosongkan((k) => k + 1) // form dikosongkan untuk nota berikutnya
     setDiAntre(true)
+    if (ulangId) setCari({ jenis }, { replace: true })
     window.scrollTo({ top: 0 })
   }
 
@@ -125,17 +152,38 @@ export default function NotaBaru() {
             <Pesan varian="info">Sinyal putus. Nota disimpan di perangkat dan dikirim otomatis saat sinyal kembali.</Pesan>
           </div>
         )}
-        <DataTerisi query={barang}>
-          {(semua) => (
-            <FormNota
-              key={`${jenis}-${kosongkan}`}
-              jenis={jenis}
-              barang={semua}
-              onJumlahBaris={(n) => (jumlahBaris.current = n)}
-              onAntre={notaDiAntre}
-            />
-          )}
-        </DataTerisi>
+        {draftUlang ? (
+          <div className="mb-3">
+            <Pesan varian="galat">
+              Ditolak server: {(draftUlang.pesan_error ?? 'periksa isi nota').replace(/\.$/, '')}. Perbaiki lalu ketuk Simpan untuk mengirim ulang.
+            </Pesan>
+          </div>
+        ) : (
+          ulangId &&
+          draftDimuat && (
+            <div className="mb-3">
+              <Pesan varian="info">Draft ini sudah tidak bisa diubah (sudah terkirim, sudah dihapus, atau masih menunggu dikirim).</Pesan>
+            </div>
+          )
+        )}
+        {draftDimuat ? (
+          <DataTerisi query={barang}>
+            {(semua) => (
+              <FormNota
+                key={`${jenis}-${kosongkan}-${draftUlang?.client_id ?? ''}`}
+                jenis={jenis}
+                barang={semua}
+                draft={draftUlang}
+                onJumlahBaris={(n) => (jumlahBaris.current = n)}
+                onAntre={notaDiAntre}
+              />
+            )}
+          </DataTerisi>
+        ) : (
+          <p role="status" className="m-0 text-[14px] text-teks-2">
+            Memuat draft…
+          </p>
+        )}
       </div>
 
       <ConfirmDialog
@@ -154,44 +202,53 @@ export default function NotaBaru() {
 function FormNota({
   jenis,
   barang,
+  draft,
   onJumlahBaris,
   onAntre,
 }: {
   jenis: JenisNota
   barang: Barang[]
+  /** Draft "Perlu dicek" yang dibuka lagi: form terisi dan memakai client_id yang sama */
+  draft?: ItemAntrean | null
   onJumlahBaris: (n: number) => void
   /** Sinyal putus: nota masuk antrean perangkat (belum punya nomor) */
   onAntre: () => void
 }) {
+  const qc = useQueryClient()
+  // Dibaca sekali saat form dibuat. Customer dari cache (bila sudah dimuat), selain itu nama di draft.
+  const [awal] = useState<AwalNota | null>(() => (draft ? awalDariDraft(draft, qc.getQueryData<Customer[]>(['customer'])) : null))
   const navigate = useNavigate()
   const akun = useAkun()
   const usaha = usePengaturan().data
   const simpanNota = useSimpanNota()
   const langsung = jenis === 'langsung'
 
-  const [penjual, setPenjual] = useState<Customer | null>(null)
-  const [pembeli, setPembeli] = useState<Customer | null>(null)
+  const [penjual, setPenjual] = useState<Customer | null>(awal?.penjual ?? null)
+  const [pembeli, setPembeli] = useState<Customer | null>(awal?.pembeli ?? null)
   const [barangId, setBarangId] = useState<number | null>(null)
   const [kotor, setKotor] = useState<number | null>(null)
   const [potongan, setPotongan] = useState<number | null>(null)
   const [harga, setHarga] = useState<number | null>(null)
   const [hargaBeli, setHargaBeli] = useState<number | null>(null)
-  const [baris, setBarisAsli] = useState<BarisNota[]>([])
-  const [pembayaran, setPembayaran] = useState<'tunai' | 'transfer'>('tunai')
-  const [catatan, setCatatan] = useState('')
+  const [baris, setBarisAsli] = useState<BarisNota[]>(() => awal?.baris.map((r, i) => ({ kunci: i + 1, ...r })) ?? [])
+  const [pembayaran, setPembayaran] = useState<'tunai' | 'transfer'>(awal?.pembayaran ?? 'tunai')
+  const [catatan, setCatatan] = useState(awal?.catatan ?? '')
   // Pembayaran per sisi: potong saldo (0013) dan DP (0012). Langsung: bayarBeli = sisi penjual.
-  const [bayar, setBayar] = useState<IsianBayar>(BAYAR_KOSONG)
-  const [bayarBeli, setBayarBeli] = useState<IsianBayar>(BAYAR_KOSONG)
+  const [bayar, setBayar] = useState<IsianBayar>(awal?.bayar ?? BAYAR_KOSONG)
+  const [bayarBeli, setBayarBeli] = useState<IsianBayar>(awal?.bayarBeli ?? BAYAR_KOSONG)
   const daftarSaldo = useSaldoCustomer().data
   const [cariLogam, setCariLogam] = useState('')
   const [semuaLogam, setSemuaLogam] = useState(false)
   /** Dialog logam baru: null = tertutup, teks = nama awal */
   const [logamBaru, setLogamBaru] = useState<string | null>(null)
   const [galat, setGalat] = useState<string | null>(null)
-  const kunci = useRef(1)
+  const kunci = useRef((awal?.baris.length ?? 0) + 1)
   const sedangSimpan = useRef(false)
-  /** 0014: dibuat sekali per penekanan Simpan; kiriman ulang dari antrean memakai id yang sama */
-  const clientId = useRef<string | null>(null)
+  /**
+   * 0014: dibuat sekali per penekanan Simpan; kiriman ulang dari antrean memakai id yang sama.
+   * Draft "Perlu dicek" memakai id draft itu (ditolak server = belum tersimpan, jadi aman).
+   */
+  const clientId = useRef<string | null>(awal?.clientId ?? null)
   const kotorRef = useRef<HTMLInputElement>(null)
 
   function setBaris(baru: BarisNota[]) {
@@ -341,7 +398,7 @@ function FormNota({
   function cekSiap(): string | null {
     if (jenis !== 'jual' && !penjual) return 'Pilih penjual dulu.'
     if (jenis !== 'beli' && !pembeli) return 'Pilih pembeli dulu.'
-    if (langsung && penjual!.id === pembeli!.id) return 'Penjual dan pembeli harus orang yang berbeda.'
+    if (langsung && samaOrang(penjual!, pembeli!)) return 'Penjual dan pembeli harus orang yang berbeda.'
     if (baris.length === 0) return 'Nota belum berisi barang. Isi berat dan harga, lalu ketuk + Tambah ke Nota.'
     return nota.galat ?? galatDp
   }
@@ -355,13 +412,29 @@ function FormNota({
     }
     sedangSimpan.current = true
     clientId.current ??= buatClientId()
+    const kirimUlang = awal !== null && clientId.current === awal.clientId
+    // Customer baru yang diketik saat sinyal putus dikirim sebagai nama (0014).
+    const sisiPenjual = jenis !== 'jual' ? penjual : null
+    const sisiPembeli = jenis !== 'beli' ? pembeli : null
+    const pj = kolomCustomer(sisiPenjual)
+    const pb = kolomCustomer(sisiPembeli)
     setGalat(null)
     simpanNota.mutate(
       {
         client_id: clientId.current,
+        kirimUlang,
+        tampil: tampilNota(
+          sisiPenjual,
+          sisiPembeli,
+          baris.map((r) => peta.get(r.barangId)?.nama ?? 'Logam'),
+          nota.totalBerat,
+          nota.total,
+        ),
         jenis,
-        penjual_id: jenis !== 'jual' ? penjual!.id : null,
-        pembeli_id: jenis !== 'beli' ? pembeli!.id : null,
+        penjual_id: pj.id,
+        pembeli_id: pb.id,
+        ...(pj.nama ? { penjual_nama: pj.nama } : {}),
+        ...(pb.nama ? { pembeli_nama: pb.nama } : {}),
         pembayaran,
         catatan: catatan.trim() || null,
         dp: nilai.dp,
@@ -387,7 +460,9 @@ function FormNota({
         },
         onError: (g) => {
           sedangSimpan.current = false
-          clientId.current = null // ditolak dan tidak tersimpan: penekanan berikutnya = nota baru
+          // Ditolak dan tidak tersimpan: penekanan berikutnya = nota baru. Draft yang dikirim ulang
+          // tetap di antrean ("Perlu dicek"), jadi Simpan berikutnya menimpa draft yang sama.
+          if (!kirimUlang) clientId.current = null
           setGalat(pesanGalatData(g))
         },
       },

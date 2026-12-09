@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { BATAS_WAKTU_MS, batasWaktu } from '../../lib/kirimAntrean'
 import { supabase } from '../../lib/supabase'
 import type { Database } from '../../types/database'
 import { pastikanTersimpan } from './simpan'
@@ -25,12 +26,16 @@ export function useCustomer() {
   })
 }
 
-/** Staff boleh menambah customer. Mengembalikan customer baru (untuk langsung dipilih di nota). */
+/**
+ * Staff boleh menambah customer. Mengembalikan customer baru (untuk langsung dipilih di nota).
+ * Dibatasi waktu supaya sinyal yang macet tidak membuat pemilih customer menunggu lama
+ * (pemilih customer lalu memakai nama sementara, lihat CustomerPicker).
+ */
 export function useTambahCustomer() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (isi: IsiCustomer): Promise<Customer> => {
-      const hasil = await supabase.from('customer').insert(isi).select('*')
+      const hasil = await supabase.from('customer').insert(isi).select('*').abortSignal(batasWaktu(BATAS_WAKTU_MS))
       pastikanTersimpan(hasil)
       return hasil.data![0]
     },

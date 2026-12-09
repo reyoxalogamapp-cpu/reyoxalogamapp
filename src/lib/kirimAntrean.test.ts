@@ -1,13 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buatAntrean, penyimpanMemori, type ItemAntrean } from './antrean'
 import {
   MAKS_PERCOBAAN_SERVER,
+  SELANG_MS,
   golongkanGalat,
+  hapusDraft,
   isiKirim,
   jalankanAntrean,
+  kirimSekarang,
   kurirSupabase,
+  mulaiPengirim,
   simpanLewatAntrean,
   type JawabanRpc,
+  type Kurir,
 } from './kirimAntrean'
 import { PESAN_KONEKSI } from './pesanAuth'
 import { queryClient } from './queryClient'
@@ -319,5 +324,141 @@ describe('pengirim antrean (mock supabase)', () => {
     const kunci = segarkan.mock.calls.map((c) => (c[0] as { queryKey: string[] }).queryKey[0])
     expect(kunci).toEqual(expect.arrayContaining(['barang', 'nota', 'saldo', 'sisa', 'ringkasan', 'buku', 'customer']))
     segarkan.mockRestore()
+  })
+})
+
+describe('draft di Daftar nota (RENCANA-TABLET 3.4)', () => {
+  it('Hapus draft: item dihapus; sudah tidak ada (terkirim / dihapus tab lain) → sudah_terkirim', async () => {
+    const a = buatAntrean(penyimpanMemori(), null)
+    await a.tambah(notaBaru('n1'))
+    expect(await hapusDraft('n1', a)).toBe('dihapus')
+    expect(await a.daftar()).toEqual([])
+    expect(await hapusDraft('n1', a)).toBe('sudah_terkirim')
+  })
+
+  it('Hapus draft menunggu kiriman yang sedang berjalan: nota yang terkirim tidak ikut "dihapus"', async () => {
+    const a = buatAntrean(penyimpanMemori(), null)
+    const server = buatServer()
+    let lepas!: () => void
+    palsu.jawab = (_nama, p) => new Promise<JawabanRpc>((ok) => (lepas = () => ok(server.simpan(p))))
+    await a.tambah(notaBaru('n1'))
+    const kirim = jalankanAntrean(a, kurirSupabase, tanpaSegar)
+    await vi.waitFor(() => expect(palsu.panggilan).toHaveLength(1))
+    const hapus = hapusDraft('n1', a)
+    lepas()
+    expect(await hapus).toBe('sudah_terkirim')
+    await kirim
+    expect(server.nota.size).toBe(1)
+  })
+
+  it('Ubah & kirim ulang: ditolak lagi → tetap "Perlu dicek" dengan isi terbaru; diperbaiki → satu nota', async () => {
+    const a = buatAntrean(penyimpanMemori(), null)
+    await a.tambah(notaBaru('n1'))
+    await a.ubah('n1', { status: 'perlu_dicek', pesan_error: 'Saldo pembeli tidak cukup' })
+    const ubahan = {
+      ...notaBaru('n1'),
+      payload: { ...notaBaru('n1').payload, catatan: 'diubah' },
+      tampil: { penjual: 'Bu Ning', logam: 'Tembaga', berat: 10, total: 50_000 },
+    }
+    jawab(() => tolak('Saldo pembeli tidak cukup'))
+    await expect(simpanLewatAntrean(ubahan, a, kurirSupabase, { ...tanpaSegar, pertahankanBilaDitolak: true })).rejects.toMatchObject({
+      message: 'Saldo pembeli tidak cukup',
+    })
+    expect(await a.ambil('n1')).toMatchObject({ status: 'perlu_dicek', payload: { catatan: 'diubah' }, tampil: { penjual: 'Bu Ning' } })
+
+    const server = buatServer()
+    jawab((_, p) => server.simpan(p))
+    const r = await simpanLewatAntrean(ubahan, a, kurirSupabase, { ...tanpaSegar, pertahankanBilaDitolak: true })
+    expect(r).toMatchObject({ antre: false, data: { nomor: 'NB-0001' } })
+    expect(await a.daftar()).toEqual([])
+    expect(server.nota.size).toBe(1)
+  })
+})
+
+describe('pengirim di latar (mulaiPengirim)', () => {
+  let ada = false
+  let jumlahPing = 0
+  let dikirim: string[] = []
+  const kurir: Kurir = {
+    async rpc(_nama, p) {
+      if (!ada) return PUTUS
+      dikirim.push(p.client_id as string)
+      return { data: { id: dikirim.length, nomor: `NB-000${dikirim.length}` }, error: null, status: 200 }
+    },
+    async ping() {
+      jumlahPing++
+      return ada
+    },
+    async segarkanSesi() {
+      return true
+    },
+  }
+  let berhenti: (() => void) | null = null
+
+  beforeEach(() => {
+    ada = false
+    jumlahPing = 0
+    dikirim = []
+    vi.useFakeTimers()
+    vi.stubGlobal('window', new EventTarget())
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
+  })
+  afterEach(() => {
+    berhenti?.()
+    berhenti = null
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('offline: sinyal dicek tiap 15 detik walau antrean kosong; ping berhasil → nota terkirim', async () => {
+    aturSinyal('offline')
+    const a = buatAntrean(penyimpanMemori(), null)
+    berhenti = mulaiPengirim(a, kurir)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(jumlahPing).toBe(1)
+    await vi.advanceTimersByTimeAsync(SELANG_MS)
+    expect(jumlahPing).toBe(2)
+
+    await a.tambah(notaBaru('n1'))
+    ada = true
+    await vi.advanceTimersByTimeAsync(SELANG_MS)
+    expect(dikirim).toEqual(['n1'])
+    expect(await a.daftar()).toEqual([])
+    expect(statusSinyal()).toBe('online')
+
+    // Online dan antrean kosong: tidak ada ping lagi
+    const ping = jumlahPing
+    await vi.advanceTimersByTimeAsync(SELANG_MS * 3)
+    expect(jumlahPing).toBe(ping)
+  })
+
+  it('sinyal kembali karena permintaan lain berhasil → antrean langsung dikirim, tanpa menunggu 15 detik', async () => {
+    aturSinyal('offline')
+    const a = buatAntrean(penyimpanMemori(), null)
+    await a.tambah(notaBaru('n1'))
+    await a.tambah(notaBaru('n2'))
+    berhenti = mulaiPengirim(a, kurir)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(dikirim).toEqual([])
+
+    ada = true
+    aturSinyal('online') // mis. halaman Beranda berhasil memuat data (fetchDenganSinyal)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(dikirim).toEqual(['n1', 'n2'])
+  })
+
+  it('Kirim sekarang saat offline: cek ping dulu, lalu kirim', async () => {
+    aturSinyal('offline')
+    const a = buatAntrean(penyimpanMemori(), null)
+    await a.tambah(notaBaru('n1'))
+    berhenti = mulaiPengirim(a, kurir)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(jumlahPing).toBe(1)
+
+    await kirimSekarang() // masih putus
+    expect(dikirim).toEqual([])
+    ada = true
+    await kirimSekarang()
+    expect(dikirim).toEqual(['n1'])
   })
 })

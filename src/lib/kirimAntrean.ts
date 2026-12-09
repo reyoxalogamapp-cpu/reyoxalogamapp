@@ -15,7 +15,7 @@ import { antrean as antreanAplikasi, type Antrean, type ItemAntrean, type ItemBa
 import { pesanGalatData } from './galatData'
 import { PESAN_KONEKSI } from './pesanAuth'
 import { queryClient } from './queryClient'
-import { aturSinyal, statusSinyal } from './sinyal'
+import { aturSinyal, dengarSinyal, statusSinyal } from './sinyal'
 import { supabase } from './supabase'
 import { bulanIni } from './tanggal'
 import type { Json } from '../types/database'
@@ -102,7 +102,7 @@ export interface Kurir {
 export function batasWaktu(ms: number): AbortSignal {
   if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms)
   const c = new AbortController()
-  setTimeout(() => c.abort(), ms)
+  setTimeout(() => c.abort(new DOMException('Batas waktu habis', 'TimeoutError')), ms)
   return c.signal
 }
 
@@ -247,17 +247,25 @@ export function segarkanSetelahKirim(item: ItemAntrean) {
 
 export type HasilSimpan = { antre: false; data: unknown } | { antre: true; client_id: string }
 
+export interface OpsiSimpan extends OpsiJalan {
+  /**
+   * Draft "Perlu dicek" yang dibuka lagi (Ubah & kirim ulang): bila ditolak lagi, item tetap di
+   * antrean sebagai 'perlu_dicek' dengan isi terbaru, supaya tidak hilang saat halaman ditinggal.
+   */
+  pertahankanBilaDitolak?: boolean
+}
+
 /**
  * Dipakai tombol Simpan: item ditulis ke antrean dulu, lalu antrean dijalankan (item lama lebih
  * dulu). Terkirim → data dari server. Sinyal putus → `{ antre: true }` dan item tetap di antrean.
- * Ditolak database → item dibuang dan galatnya dilempar, supaya form yang masih terbuka bisa
- * menampilkannya seperti biasa.
+ * Ditolak database → item dibuang (kecuali `pertahankanBilaDitolak`) dan galatnya dilempar,
+ * supaya form yang masih terbuka bisa menampilkannya seperti biasa.
  */
 export async function simpanLewatAntrean(
   baru: ItemBaru,
   a: Antrean = antreanAplikasi,
   kurir: Kurir = kurirSupabase,
-  opsi: OpsiJalan = { setelahTerkirim: segarkanSetelahKirim },
+  opsi: OpsiSimpan = { setelahTerkirim: segarkanSetelahKirim },
 ): Promise<HasilSimpan> {
   await a.tambah(baru)
   // Sudah diketahui putus: jangan membuat kasir menunggu batas waktu. Pengirim di latar
@@ -270,10 +278,24 @@ export async function simpanLewatAntrean(
   const h = hasil.get(baru.client_id)
   if (h?.status === 'terkirim') return { antre: false, data: h.data }
   if (h?.status === 'ditolak') {
-    await a.hapus(baru.client_id)
+    if (!opsi.pertahankanBilaDitolak) await a.hapus(baru.client_id)
     throw h.galat
   }
   return { antre: true, client_id: baru.client_id }
+}
+
+/**
+ * Hapus draft (tombol "Hapus draft" di Daftar nota). Memegang kunci yang sama dengan pengirim,
+ * jadi tidak pernah menghapus item yang sedang dikirim. 'sudah_terkirim' = item sudah tidak ada
+ * (baru saja terkirim atau dihapus dari tab lain).
+ */
+export async function hapusDraft(id: string, a: Antrean = antreanAplikasi): Promise<'dihapus' | 'sudah_terkirim'> {
+  const r = await denganKunci(false, async () => {
+    if (!(await a.ambil(id))) return 'sudah_terkirim' as const
+    await a.hapus(id)
+    return 'dihapus' as const
+  })
+  return r ?? 'sudah_terkirim'
 }
 
 /** Ada item yang masih bisa dikirim otomatis (bukan 'perlu_dicek')? */
@@ -285,46 +307,67 @@ async function adaYangMenunggu(a: Antrean): Promise<boolean> {
 export const SELANG_MS = 15_000
 let putaranAktif: ((paksa: boolean) => Promise<void>) | null = null
 
-/** Tombol "Kirim sekarang": kirim tanpa menunggu jeda. */
+/** Tombol "Kirim sekarang": cek sinyal lalu kirim tanpa menunggu jeda. */
 export function kirimSekarang(): Promise<void> {
   return putaranAktif ? putaranAktif(true) : Promise.resolve()
 }
 
 /**
  * Jalankan pengirim di latar: saat aplikasi dibuka, saat event `online`, saat aplikasi terlihat
- * lagi, saat isi antrean berubah, dan paling lama tiap 15 detik selama antrean tidak kosong.
+ * lagi, saat isi antrean berubah, saat sinyal kembali (permintaan apa pun sampai ke server), dan
+ * paling lama tiap 15 detik selama antrean tidak kosong. Selama offline, sinyal dicek (ping) tiap
+ * 15 detik walau antrean kosong, supaya status tidak tertahan "offline".
  * Mengembalikan fungsi untuk menghentikannya.
  */
 export function mulaiPengirim(a: Antrean = antreanAplikasi, kurir: Kurir = kurirSupabase): () => void {
   let berhenti = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** Putaran yang sedang berjalan; permintaan selama itu dijalankan sesudahnya (paksa tidak hilang). */
+  let berjalan: Promise<void> | null = null
+  let susulan: boolean | null = null
 
   async function jadwalkan() {
     clearTimeout(timer)
-    if (berhenti) return
+    if (berhenti || berjalan) return
+    if (statusSinyal() === 'offline') {
+      timer = setTimeout(() => void putaran(false), SELANG_MS)
+      return
+    }
     const tunggu = (await a.daftar()).filter((i) => i.status !== 'perlu_dicek' && i.jenis !== 'foto')
-    if (berhenti || tunggu.length === 0) return
+    if (berhenti || berjalan || tunggu.length === 0) return
     const berikut = Math.min(...tunggu.map((i) => i.coba_lagi_pada ?? 0))
-    const jeda = statusSinyal() === 'offline' ? SELANG_MS : Math.min(Math.max(berikut - Date.now(), 1_000), SELANG_MS)
-    timer = setTimeout(() => void putaran(false), jeda)
+    timer = setTimeout(() => void putaran(false), Math.min(Math.max(berikut - Date.now(), 1_000), SELANG_MS))
   }
 
-  async function putaran(paksa: boolean) {
-    if (berhenti) return
-    try {
-      if (!(await adaYangMenunggu(a))) return
-      // Offline: kirim hanya setelah ping berhasil (Wi-Fi tersambung belum tentu ada internet).
-      if (statusSinyal() === 'offline') {
-        if (!(await kurir.ping())) return
-        aturSinyal('online')
-        paksa = true
-      }
-      await jalankanAntrean(a, kurir, { paksa, lewatiBilaSibuk: true, setelahTerkirim: segarkanSetelahKirim })
-    } catch {
-      // Dicoba lagi di putaran berikutnya.
-    } finally {
-      void jadwalkan()
+  async function satuPutaran(paksa: boolean) {
+    // Offline: kirim hanya setelah ping berhasil (Wi-Fi tersambung belum tentu ada internet).
+    if (statusSinyal() === 'offline') {
+      if (!(await kurir.ping())) return
+      aturSinyal('online')
+      paksa = true
     }
+    if (!(await adaYangMenunggu(a))) return
+    await jalankanAntrean(a, kurir, { paksa, lewatiBilaSibuk: true, setelahTerkirim: segarkanSetelahKirim })
+  }
+
+  function putaran(paksa: boolean): Promise<void> {
+    if (berhenti) return Promise.resolve()
+    if (berjalan) {
+      susulan = (susulan ?? false) || paksa
+      return berjalan
+    }
+    clearTimeout(timer)
+    berjalan = satuPutaran(paksa)
+      .catch(() => undefined) // dicoba lagi di putaran berikutnya
+      .finally(() => {
+        berjalan = null
+        if (susulan !== null) {
+          const p = susulan
+          susulan = null
+          void putaran(p)
+        } else void jadwalkan()
+      })
+    return berjalan
   }
 
   const saatOnline = () => void putaran(true)
@@ -334,6 +377,9 @@ export function mulaiPengirim(a: Antrean = antreanAplikasi, kurir: Kurir = kurir
   window.addEventListener('offline', saatOffline)
   document.addEventListener('visibilitychange', saatTerlihat)
   const lepas = a.dengar(() => void jadwalkan())
+  // Sinyal kembali (mis. halaman lain berhasil memuat data) → kirim tanpa menunggu jeda.
+  // Sinyal putus → mulai cek ping tiap 15 detik.
+  const lepasSinyal = dengarSinyal(() => (statusSinyal() === 'online' ? void putaran(true) : void jadwalkan()))
   putaranAktif = putaran
   void putaran(false)
 
@@ -344,6 +390,7 @@ export function mulaiPengirim(a: Antrean = antreanAplikasi, kurir: Kurir = kurir
     window.removeEventListener('offline', saatOffline)
     document.removeEventListener('visibilitychange', saatTerlihat)
     lepas()
+    lepasSinyal()
     if (putaranAktif === putaran) putaranAktif = null
   }
 }

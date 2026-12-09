@@ -5,6 +5,7 @@ import {
   cekBayar,
   cekCatatSaldo,
   hasilBayar,
+  isianDariNilai,
   judulRiwayat,
   kelompokkanSaldo,
   namaJenisSaldo,
@@ -95,5 +96,25 @@ describe('kelompokkanSaldo & saldoDari', () => {
     expect(saldoDari(baris, 9, 'pembeli')).toBe(0)
     expect(saldoDari(undefined, 1, 'pembeli')).toBe(0)
     expect(saldoDari(baris, null, 'pembeli')).toBe(0)
+  })
+})
+
+describe('isian form dari nilai tersimpan (draft dibuka lagi)', () => {
+  it('kebalikan nilaiBayar untuk semua bentuk pembayaran', () => {
+    const tagihan = 1_000_000
+    const kasus: [number, number][] = [
+      [0, 0], // lunas tanpa saldo
+      [0, 250_000], // DP biasa
+      [300_000, 700_000], // potong saldo, sisa dibayar sekarang (lunas)
+      [300_000, 0], // potong saldo, sisa belum dibayar
+      [300_000, 200_000], // potong saldo, sebagian dibayar sekarang
+      [1_000_000, 0], // saldo menutup semua
+    ]
+    for (const [potong, dp] of kasus) {
+      expect(nilaiBayar(tagihan, isianDariNilai(tagihan, potong, dp))).toEqual({ potong, dp })
+    }
+    expect(isianDariNilai(tagihan, 0, 0)).toEqual(BAYAR_KOSONG)
+    expect(isianDariNilai(tagihan, 300_000, 700_000)).toEqual({ potong: 300_000, lunas: true, dp: null })
+    expect(isianDariNilai(tagihan, 300_000, 0)).toEqual({ potong: 300_000, lunas: false, dp: null })
   })
 })

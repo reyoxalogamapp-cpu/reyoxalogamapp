@@ -71,6 +71,11 @@ export default function Audit() {
         client_id: clientId.current,
         items: ditimbang.map((b) => ({ barang_id: b.id, fisik_kg: fisik[b.id] as number })),
         sistem: new Map(ditimbang.map((b) => [b.id, b.stok_kg])),
+        tampil: {
+          logam: ditimbang.map((b) => b.nama).join(', '),
+          berat: ditimbang.reduce((s, b) => s + Math.round((fisik[b.id] as number) * 10), 0) / 10,
+          total: 0,
+        },
       },
       {
         onSuccess: (r) => {

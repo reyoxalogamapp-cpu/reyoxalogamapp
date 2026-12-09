@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { TampilAntrean } from '../../lib/antrean'
 import { persepuluh } from '../../lib/hitung'
 import { BATAS_WAKTU_MS, KUNCI_SEGAR, batasWaktu, golongkanGalat, simpanLewatAntrean } from '../../lib/kirimAntrean'
 import { statusSinyal } from '../../lib/sinyal'
@@ -18,6 +19,8 @@ export interface IsiAudit {
   sistem: Map<number, number>
   /** 0014: UUID dibuat sekali per penekanan Simpan; kiriman ulang dari antrean tidak dobel. */
   client_id: string
+  /** Ringkasan untuk bagian "Belum terkirim" di Daftar nota selama audit tertahan */
+  tampil?: TampilAntrean
 }
 
 /** Hasil simpan audit: id dari server, atau tersimpan di antrean perangkat saat sinyal putus. */
@@ -35,7 +38,7 @@ export type HasilSimpanAudit = { antre: false; id: number } | { antre: true; cli
 export function useSimpanAudit() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ items, sistem, client_id }: IsiAudit): Promise<HasilSimpanAudit> => {
+    mutationFn: async ({ items, sistem, client_id, tampil }: IsiAudit): Promise<HasilSimpanAudit> => {
       if (statusSinyal() === 'online') {
         const kini = await supabase
           .from('barang')
@@ -57,7 +60,7 @@ export function useSimpanAudit() {
           if (berubah || kini.data.length !== items.length) throw new GalatStokBerubah()
         }
       }
-      const r = await simpanLewatAntrean({ client_id, jenis: 'audit', payload: { items } })
+      const r = await simpanLewatAntrean({ client_id, jenis: 'audit', payload: { items }, tampil })
       return r.antre ? r : { antre: false, id: r.data as number }
     },
     // Masuk antrean = server belum berubah; disegarkan oleh pengirim saat terkirim.

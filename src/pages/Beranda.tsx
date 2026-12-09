@@ -14,6 +14,8 @@ import { useSisaBelumLunas } from '../hooks/queries/sisa'
 import { useSaldoCustomer } from '../hooks/queries/saldo'
 import { kelompokkanSaldo, NAMA_SALDO } from '../lib/saldo'
 import { usePeran } from '../hooks/usePeran'
+import { useAntrean } from '../hooks/useAntrean'
+import { bagiAntrean, teksJumlah } from '../lib/statusAntrean'
 import { angka, angkaBertanda, kg, rupiah } from '../lib/format'
 import type { JenisNota } from '../lib/hitung'
 import { NAMA_JENIS, namaCustomer, namaLogam } from '../lib/notaRingkas'
@@ -115,6 +117,7 @@ export default function Beranda() {
           </Link>
         </div>
 
+        <KartuBelumTerkirim />
         <KartuBelumLunas />
         <KartuSaldo />
 
@@ -238,7 +241,31 @@ export default function Beranda() {
   )
 }
 
-/** Sisa DP yang belum dibayar (0012). Hanya tampil bila ada; ketuk → /sisa. */
+/**
+ * Nota/audit di antrean perangkat yang belum sampai ke server (RENCANA-TABLET 3.4).
+ * Hanya tampil bila ada; ketuk → Daftar nota (bagian Belum terkirim / Perlu dicek).
+ */
+function KartuBelumTerkirim() {
+  const isi = useAntrean()
+  if (!isi || isi.length === 0) return null
+  const dicek = bagiAntrean(isi).perluDicek.length
+  return (
+    <Link
+      to="/nota"
+      className="flex min-h-14 items-center justify-between gap-3 rounded-kartu border border-krem-garis bg-krem px-4 py-3 text-teks no-underline shadow-tipis hover:border-emas"
+    >
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-[15px] font-extrabold text-emas-gelap">Belum terkirim: {teksJumlah(isi)}</span>
+        {dicek > 0 && <Badge varian="merah">{dicek} perlu dicek</Badge>}
+      </span>
+      <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold text-emas-gelap underline underline-offset-4">
+        Lihat
+        <Ikon nama="lanjut" ukuran={16} tebal={2} />
+      </span>
+    </Link>
+  )
+}
+
 /** Saldo customer (0013): selalu tampil supaya halaman saldo mudah ditemukan. */
 function KartuSaldo() {
   const saldo = useSaldoCustomer()
@@ -274,6 +301,7 @@ function KartuSaldo() {
   )
 }
 
+/** Sisa DP yang belum dibayar (0012). Hanya tampil bila ada; ketuk → /sisa. */
 function KartuBelumLunas() {
   const sisa = useSisaBelumLunas()
   if (!sisa.data || sisa.data.length === 0) return null

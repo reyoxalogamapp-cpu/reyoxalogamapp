@@ -1,19 +1,24 @@
 import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { Badge } from '../components/Badge'
 import { IsiHalaman } from '../components/IsiHalaman'
 import { Logo } from '../components/Logo'
 import { BarisMenu, GrupMenu } from '../components/MenuPengaturan'
 import { PageHeader } from '../components/PageHeader'
+import { Pesan } from '../components/Pesan'
 import { useAdaTransaksi, useBarang } from '../hooks/queries/barang'
 import { useCustomer } from '../hooks/queries/customer'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import { usePemakaianPenyimpanan } from '../hooks/queries/penyimpanan'
 import { useSaldoCustomer } from '../hooks/queries/saldo'
 import { usePengguna } from '../hooks/queries/pengguna'
+import { useAntrean } from '../hooks/useAntrean'
 import { useAkun } from '../hooks/usePeran'
+import { antrean } from '../lib/antrean'
 import { keluar } from '../lib/auth'
 import { rupiah } from '../lib/format'
 import { ukuranFile } from '../lib/penyimpanan'
+import { pesanTolakKeluar } from '../lib/statusAntrean'
 import { tanpaContoh } from '../lib/teks'
 
 /**
@@ -49,9 +54,7 @@ export default function Pengaturan() {
             <BarisSaldo />
             {owner && <BarisPengguna />}
           </GrupMenu>
-          <GrupMenu id="grup-keluar">
-            <BarisKeluar />
-          </GrupMenu>
+          <GrupKeluar />
         </div>
       </IsiHalaman>
     </>
@@ -147,19 +150,46 @@ function BarisPengguna() {
   return <BarisMenu ikon="pengguna" label="Pengguna" to="/pengaturan/pengguna" nilai={pengguna ? `${pengguna.length}` : null} />
 }
 
-/** Keluar hanya dari perangkat ini. */
-function BarisKeluar() {
+/**
+ * Keluar hanya dari perangkat ini. Ditolak selama antrean perangkat belum kosong
+ * (RENCANA-TABLET 3.4): nota yang belum terkirim akan terkirim atas nama akun yang masuk berikutnya.
+ */
+function GrupKeluar() {
+  const isi = useAntrean()
   const [sedang, setSedang] = useState(false)
+  const [ditolak, setDitolak] = useState(false)
+  // Pesan hilang sendiri begitu antrean kosong (semua terkirim / draft dihapus).
+  const pesan = ditolak ? pesanTolakKeluar(isi ?? []) : null
+
+  async function mintaKeluar() {
+    let sisa: unknown[] = []
+    try {
+      sisa = await antrean.daftar()
+    } catch {
+      // Penyimpanan perangkat tidak bisa dibaca: jangan mengunci tombol Keluar.
+    }
+    if (sisa.length > 0) {
+      setDitolak(true)
+      return
+    }
+    setSedang(true)
+    await keluar()
+  }
+
   return (
-    <BarisMenu
-      ikon="keluar"
-      label={sedang ? 'Keluar…' : 'Keluar'}
-      bahaya
-      disabled={sedang}
-      onClick={async () => {
-        setSedang(true)
-        await keluar()
-      }}
-    />
+    <div className="flex flex-col gap-2">
+      <GrupMenu id="grup-keluar">
+        <BarisMenu ikon="keluar" label={sedang ? 'Keluar…' : 'Keluar'} bahaya disabled={sedang} onClick={mintaKeluar} />
+      </GrupMenu>
+      {pesan && (
+        <Pesan varian="galat">
+          {pesan} Tunggu sampai terkirim, atau buka{' '}
+          <Link to="/nota" className="text-merah underline underline-offset-4">
+            Daftar nota
+          </Link>
+          .
+        </Pesan>
+      )}
+    </div>
   )
 }

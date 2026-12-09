@@ -3,6 +3,7 @@ import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { mulaiPengirim } from '../lib/kirimAntrean'
 import { SEMUA_MENU, menuAktif, menuUntuk, type MenuItem } from '../lib/menu'
 import { usePeran } from '../hooks/usePeran'
+import { BannerSinyal } from './BannerSinyal'
 import { Ikon } from './Ikon'
 import { LogoUsaha } from './Logo'
 
@@ -13,7 +14,7 @@ import { LogoUsaha } from './Logo'
  * - Desktop (≥ 1200 px): sidebar hitam 232 px, konten maks. 1440 px.
  *
  * Selama pengguna masuk, pengirim antrean (nota/audit yang tertahan saat sinyal putus) berjalan
- * di latar — docs/RENCANA-TABLET.md 3.3.
+ * di latar — docs/RENCANA-TABLET.md 3.3. Banner status kiriman tampil di atas konten (3.4).
  */
 export function AppShell() {
   useEffect(() => mulaiPengirim(), [])
@@ -35,6 +36,7 @@ export function AppShell() {
         className="pb-[calc(var(--spacing-nav-bawah)+env(safe-area-inset-bottom))] tablet:pb-6 tablet:pl-rail desktop:pl-sidebar"
       >
         <div className="mx-auto w-full max-w-[1440px]">
+          <BannerSinyal />
           <Outlet />
         </div>
       </main>

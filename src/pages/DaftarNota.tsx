@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
+import { AntreanNota } from '../components/AntreanNota'
 import { Badge } from '../components/Badge'
 import { EmptyState } from '../components/EmptyState'
 import { Ikon } from '../components/Ikon'
@@ -29,6 +30,7 @@ const TANGGAL_VALID = /^\d{4}-\d{2}-\d{2}$/
 /**
  * /nota — Daftar nota (SPEC 7): filter jenis (chip), rentang tanggal, cari nomor/customer;
  * kartu di HP/tablet, tabel di desktop; 30 per halaman. Filter disimpan di alamat halaman.
+ * Di atasnya: nota yang belum sampai ke server (Belum terkirim / Perlu dicek, RENCANA-TABLET 3.4).
  */
 export default function DaftarNota() {
   const owner = usePeran() === 'owner'
@@ -66,6 +68,7 @@ export default function DaftarNota() {
     <>
       <PageHeader judul="Daftar Nota" kembali="/" />
       <IsiHalaman>
+        <AntreanNota />
         <section aria-label="Saring nota" className="flex flex-col gap-3 rounded-kartu border border-garis bg-putih p-3.5 shadow-tipis">
           <div role="group" aria-label="Jenis nota" className="flex flex-wrap gap-2">
             {CHIP.map((c) => {

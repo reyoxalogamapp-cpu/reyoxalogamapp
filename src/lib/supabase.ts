@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../types/database'
 import { kunciRahasia } from './kunci'
+import { aturSinyal } from './sinyal'
 
 /**
  * Klien Supabase untuk seluruh aplikasi.
@@ -30,6 +31,24 @@ if (!supabaseSiap) {
   )
 }
 
+/**
+ * fetch yang sekaligus mencatat status sinyal (lib/sinyal.ts, RENCANA-TABLET 3.3):
+ * - ada jawaban dari server (status apa pun) → online;
+ * - gagal karena jaringan atau batas waktu → offline.
+ * Dibatalkan sendiri oleh aplikasi (AbortError tanpa batas waktu) tidak mengubah status.
+ */
+export const fetchDenganSinyal: typeof fetch = async (input, init) => {
+  try {
+    const r = await fetch(input, init)
+    aturSinyal('online')
+    return r
+  } catch (e) {
+    const dibatalkan = e instanceof Error && e.name === 'AbortError' && init?.signal?.reason?.name !== 'TimeoutError'
+    if (!dibatalkan) aturSinyal('offline')
+    throw e
+  }
+}
+
 export const supabase = createClient<Database>(
   // Nilai pengganti hanya agar tampilan tetap bisa dibuka sebelum .env diisi.
   supabaseSiap ? url : 'http://localhost:54321',
@@ -40,5 +59,6 @@ export const supabase = createClient<Database>(
       autoRefreshToken: true,
       detectSessionInUrl: true,
     },
+    global: { fetch: fetchDenganSinyal },
   },
 )

@@ -124,6 +124,16 @@ export function nilaiBayar(tagihan: number, b: IsianBayar): { potong: number; dp
   return { potong, dp: b.lunas ? tagihan - potong : (b.dp ?? 0) }
 }
 
+/**
+ * Kebalikan nilaiBayar: isian form dari potong_saldo & dp yang tersimpan (draft nota yang
+ * dibuka lagi lewat "Ubah & kirim ulang"). nilaiBayar(tagihan, hasilnya) = { potong, dp }.
+ */
+export function isianDariNilai(tagihan: number, potong: number, dp: number): IsianBayar {
+  if (potong <= 0) return { potong: null, lunas: true, dp: dp > 0 ? dp : null }
+  if (potong >= tagihan || dp === tagihan - potong) return { potong, lunas: true, dp: null }
+  return { potong, lunas: false, dp: dp > 0 ? dp : null }
+}
+
 /** Uang saat nota & sisa belum lunas untuk satu sisi (tanpa pelunasan) */
 export function hasilBayar(tagihan: number, b: IsianBayar): { potong: number; tunai: number; sisa: number } {
   const { potong, dp } = nilaiBayar(tagihan, b)

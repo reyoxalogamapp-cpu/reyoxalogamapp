@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { JenisNota } from '../../lib/hitung'
 import { PILIH_NOTA_RINGKAS, type NotaRingkas } from '../../lib/notaRingkas'
-import { KUNCI_SEGAR, simpanLewatAntrean } from '../../lib/kirimAntrean'
+import type { TampilAntrean } from '../../lib/antrean'
+import { KUNCI_SEGAR, segarkanSetelahKirim, simpanLewatAntrean } from '../../lib/kirimAntrean'
 import { supabase } from '../../lib/supabase'
 import { tujuhHari } from '../../lib/grafik'
 import { geserHari, hariIniJakarta } from '../../lib/tanggal'
@@ -42,6 +43,15 @@ export interface NotaDiAntre {
   client_id: string
 }
 
+/** Isi useSimpanNota: isi RPC + client_id, ringkasan untuk Daftar nota, dan mode kirim ulang. */
+export interface SimpanNotaVar extends IsiSimpanNota {
+  client_id: string
+  /** Ringkasan untuk bagian "Belum terkirim" selama nota tertahan (tidak dikirim ke server) */
+  tampil?: TampilAntrean
+  /** Draft "Perlu dicek" yang dikirim ulang: bila ditolak lagi, tetap tersimpan sebagai draft */
+  kirimUlang?: boolean
+}
+
 /**
  * Simpan nota lewat RPC `simpan_nota` (AGENTS.md: stok, HPP, nomor, dan total hanya
  * dihitung database), melalui antrean perangkat (RENCANA-TABLET 3.3):
@@ -53,8 +63,13 @@ export interface NotaDiAntre {
 export function useSimpanNota() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ client_id, ...isi }: IsiSimpanNota & { client_id: string }): Promise<HasilSimpanNota | NotaDiAntre> => {
-      const r = await simpanLewatAntrean({ client_id, jenis: 'nota', payload: isi as unknown as Record<string, unknown> })
+    mutationFn: async ({ client_id, tampil, kirimUlang, ...isi }: SimpanNotaVar): Promise<HasilSimpanNota | NotaDiAntre> => {
+      const r = await simpanLewatAntrean(
+        { client_id, jenis: 'nota', payload: isi as unknown as Record<string, unknown>, tampil },
+        undefined,
+        undefined,
+        { setelahTerkirim: segarkanSetelahKirim, pertahankanBilaDitolak: kirimUlang },
+      )
       return r.antre ? r : (r.data as HasilSimpanNota)
     },
     // Masuk antrean = server belum berubah; disegarkan oleh pengirim saat terkirim.
