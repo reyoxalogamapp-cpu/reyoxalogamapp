@@ -8,6 +8,7 @@ import { useAdaTransaksi, useBarang } from '../hooks/queries/barang'
 import { useCustomer } from '../hooks/queries/customer'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import { usePemakaianPenyimpanan } from '../hooks/queries/penyimpanan'
+import { useSaldoCustomer } from '../hooks/queries/saldo'
 import { usePengguna } from '../hooks/queries/pengguna'
 import { useAkun } from '../hooks/usePeran'
 import { keluar } from '../lib/auth'
@@ -17,7 +18,7 @@ import { tanpaContoh } from '../lib/teks'
 
 /**
  * Pengaturan: daftar menu berkelompok; tiap baris membuka sub-halaman.
- * Owner: semua menu. Admin: Penyimpanan foto & Customer.
+ * Owner: semua menu. Admin: Penyimpanan foto, Customer & Saldo customer.
  */
 export default function Pengaturan() {
   const owner = useAkun().peran === 'owner'
@@ -45,6 +46,7 @@ export default function Pengaturan() {
           </GrupMenu>
           <GrupMenu id="grup-orang" judul="Orang">
             <BarisCustomer />
+            <BarisSaldo />
             {owner && <BarisPengguna />}
           </GrupMenu>
           <GrupMenu id="grup-keluar">
@@ -132,6 +134,12 @@ function BarisPenyimpanan() {
 function BarisCustomer() {
   const customer = useCustomer().data
   return <BarisMenu ikon="orang" label="Customer" to="/pengaturan/customer" nilai={customer ? `${customer.length}` : null} />
+}
+
+function BarisSaldo() {
+  const saldo = useSaldoCustomer().data
+  const ada = saldo?.filter((b) => b.saldo > 0).length
+  return <BarisMenu ikon="dompet" label="Saldo customer" to="/saldo" nilai={ada ? `${ada} customer` : null} />
 }
 
 function BarisPengguna() {

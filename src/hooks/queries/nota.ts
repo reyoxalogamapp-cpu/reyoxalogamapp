@@ -16,6 +16,9 @@ export interface IsiSimpanNota {
   dp: number
   /** Khusus langsung: DP ke penjual */
   dp_beli?: number
+  /** Dipotong dari saldo customer (0013): jual/beli/langsung sisi pembeli; langsung sisi penjual */
+  potong_saldo?: number
+  potong_saldo_beli?: number
   items: { barang_id: number; kotor_kg: number; potongan_kg: number; harga: number; harga_beli?: number }[]
 }
 
@@ -40,6 +43,7 @@ export function useSimpanNota() {
         qc.invalidateQueries({ queryKey: ['ringkasan'] }),
         qc.invalidateQueries({ queryKey: ['buku'] }),
         qc.invalidateQueries({ queryKey: ['sisa'] }),
+        qc.invalidateQueries({ queryKey: ['saldo'] }),
       ]),
   })
 }
@@ -81,6 +85,7 @@ export function useBatalNota() {
         qc.invalidateQueries({ queryKey: ['ringkasan'] }),
         qc.invalidateQueries({ queryKey: ['buku'] }),
         qc.invalidateQueries({ queryKey: ['sisa'] }),
+        qc.invalidateQueries({ queryKey: ['saldo'] }),
       ]),
   })
 }

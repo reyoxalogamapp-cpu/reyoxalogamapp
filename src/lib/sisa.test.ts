@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { belumLunas, cekPelunasan, kelompokkanSisa, sisiSisa, type BarisSisa } from './sisa'
+import { bayarTunai, belumLunas, cekPelunasan, dpCetak, kelompokkanSisa, sisiSisa, type BarisSisa } from './sisa'
 
 const nota = (isi: Partial<Parameters<typeof sisiSisa>[0]>) => ({
   jenis: 'jual',
@@ -8,6 +8,8 @@ const nota = (isi: Partial<Parameters<typeof sisiSisa>[0]>) => ({
   total_beli: 0,
   dp: 0,
   dp_beli: 0,
+  potong_saldo: 0,
+  potong_saldo_beli: 0,
   ...isi,
 })
 
@@ -17,11 +19,11 @@ describe('sisiSisa (sama dengan view sisa_nota)', () => {
     expect(belumLunas(nota({}))).toBe(false)
   })
   it('nota jual ber-DP: sisa dari pembeli', () => {
-    expect(sisiSisa(nota({ dp: 2000000 }))).toEqual([{ pihak: 'pembeli', tagihan: 7245000, dp: 2000000, dilunasi: 0, sisa: 5245000 }])
+    expect(sisiSisa(nota({ dp: 2000000 }))).toEqual([{ pihak: 'pembeli', tagihan: 7245000, potong: 0, tunai: 2000000, dilunasi: 0, sisa: 5245000 }])
   })
   it('nota beli ber-DP: sisa ke penjual', () => {
     expect(sisiSisa(nota({ jenis: 'beli', total: 1464000, dp: 500000 }))).toEqual([
-      { pihak: 'penjual', tagihan: 1464000, dp: 500000, dilunasi: 0, sisa: 964000 },
+      { pihak: 'penjual', tagihan: 1464000, potong: 0, tunai: 500000, dilunasi: 0, sisa: 964000 },
     ])
   })
   it('langsung: dua sisi terpisah; pelunasan dihitung per pihak', () => {
@@ -32,8 +34,8 @@ describe('sisiSisa (sama dengan view sisa_nota)', () => {
       { pihak: 'penjual', jumlah: 2800000 },
     ])
     expect(s).toEqual([
-      { pihak: 'pembeli', tagihan: 5040000, dp: 1000000, dilunasi: 1040000, sisa: 3000000 },
-      { pihak: 'penjual', tagihan: 4800000, dp: 2000000, dilunasi: 2800000, sisa: 0 },
+      { pihak: 'pembeli', tagihan: 5040000, potong: 0, tunai: 1000000, dilunasi: 1040000, sisa: 3000000 },
+      { pihak: 'penjual', tagihan: 4800000, potong: 0, tunai: 2000000, dilunasi: 2800000, sisa: 0 },
     ])
     expect(belumLunas(n, [{ pihak: 'pembeli', jumlah: 4040000 }, { pihak: 'penjual', jumlah: 2800000 }])).toBe(false)
   })
@@ -41,12 +43,41 @@ describe('sisiSisa (sama dengan view sisa_nota)', () => {
     const s = sisiSisa(nota({ jenis: 'langsung', total: 5040000, total_beli: 4800000, dp: 1000000 }))
     expect(s.map((x) => x.pihak)).toEqual(['pembeli'])
   })
-  it('DP = total: sisi ada tapi sudah lunas', () => {
-    expect(sisiSisa(nota({ dp: 7245000 }))[0].sisa).toBe(0)
+  it('DP = total: lunas saat nota, tidak ada sisi', () => {
+    expect(sisiSisa(nota({ dp: 7245000 }))).toEqual([])
     expect(belumLunas(nota({ dp: 7245000 }))).toBe(false)
   })
   it('nota dibatalkan tidak punya sisa', () => {
     expect(sisiSisa(nota({ dp: 2000000, status: 'batal' }))).toEqual([])
+  })
+})
+
+describe('potongan saldo (0013, sama dengan view sisi_nota)', () => {
+  it('uang saat nota: tanpa saldo & DP kosong = total; selain itu = kolom dp', () => {
+    expect(bayarTunai(7245000, 0, 0)).toBe(7245000)
+    expect(bayarTunai(7245000, 0, 2000000)).toBe(2000000)
+    expect(bayarTunai(7245000, 5000000, 0)).toBe(0)
+    expect(bayarTunai(7245000, 5000000, 2245000)).toBe(2245000)
+  })
+  it('saldo + sisanya dibayar = lunas (tidak ada sisi)', () => {
+    expect(sisiSisa(nota({ potong_saldo: 5000000, dp: 2245000 }))).toEqual([])
+    expect(sisiSisa(nota({ potong_saldo: 7245000 }))).toEqual([])
+  })
+  it('saldo tanpa uang: sisanya belum lunas', () => {
+    expect(sisiSisa(nota({ potong_saldo: 5000000 }))).toEqual([
+      { pihak: 'pembeli', tagihan: 7245000, potong: 5000000, tunai: 0, dilunasi: 0, sisa: 2245000 },
+    ])
+  })
+  it('langsung: saldo di penjual memotong sisi penjual', () => {
+    const n = nota({ jenis: 'langsung', total: 5040000, total_beli: 4800000, potong_saldo_beli: 2000000, dp_beli: 1000000 })
+    expect(sisiSisa(n)).toEqual([{ pihak: 'penjual', tagihan: 4800000, potong: 2000000, tunai: 1000000, dilunasi: 0, sisa: 1800000 }])
+  })
+  it('DP di kertas: saldo tampil sebagai DP', () => {
+    expect(dpCetak(7245000, 0, 2000000)).toBe(2000000)
+    expect(dpCetak(7245000, 5000000, 2245000)).toBe(5000000)
+    expect(dpCetak(7245000, 5000000, 1000000)).toBe(6000000)
+    expect(dpCetak(7245000, 5000000, 0)).toBe(5000000)
+    expect(dpCetak(7245000, 7245000, 0)).toBe(7245000)
   })
 })
 
@@ -70,6 +101,7 @@ describe('kelompokkanSisa', () => {
     customer_id: 1,
     customer_nama: 'Pabrik C',
     tagihan: 10000000,
+    potong_saldo: 0,
     dp: 1000000,
     dilunasi: 0,
     ...isi,

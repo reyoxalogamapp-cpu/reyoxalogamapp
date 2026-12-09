@@ -294,6 +294,15 @@ export interface MasukanRingkasan {
   piutangAkhir?: number
   hutangAwal?: number
   hutangAkhir?: number
+  /** Saldo customer (0013): titipan pembeli & saldo saya di penjual, arus kas bulan ini dan posisi awal/akhir */
+  saldoPembeliMasuk?: number
+  saldoPembeliKembali?: number
+  saldoPenjualKeluar?: number
+  saldoPenjualKembali?: number
+  saldoPembeliAwal?: number
+  saldoPembeliAkhir?: number
+  saldoPenjualAwal?: number
+  saldoPenjualAkhir?: number
 }
 
 export interface Ringkasan {
@@ -306,11 +315,12 @@ export interface Ringkasan {
 }
 
 /**
- * Laba, kas, dan neraca (SPEC 4 + 0012, sama dengan ringkasan_bulan):
- * Laba = untung jual + untung langsung + selisih audit (tidak dipengaruhi DP);
- * Kas = kas awal + uang jual − uang beli + uang langsung + pelunasan masuk − pelunasan keluar + tambah modal − ambil uang;
- * Kas + nilai stok + piutang = modal awal + tambah modal − ambil uang + laba + hutang,
- * dengan modal awal = kas awal + nilai stok awal + piutang awal − hutang awal.
+ * Laba, kas, dan neraca (SPEC 4 + 0012 + 0013, sama dengan ringkasan_bulan):
+ * Laba = untung jual + untung langsung + selisih audit (tidak dipengaruhi DP atau saldo);
+ * Kas = kas awal + uang jual − uang beli + uang langsung + pelunasan masuk − pelunasan keluar
+ *       + saldo pembeli masuk − dikembalikan − saldo ke penjual + dikembalikan penjual + tambah modal − ambil uang;
+ * Kas + nilai stok + piutang + saldo di penjual = modal awal + tambah − ambil + laba + hutang + saldo pembeli,
+ * dengan modal awal = kas awal + nilai stok awal + piutang awal + saldo di penjual awal − hutang awal − saldo pembeli awal.
  */
 export function hitungRingkasan(m: MasukanRingkasan): Ringkasan {
   const laba = m.untungPenjualan + m.untungLangsung + m.selisihAudit
@@ -321,11 +331,16 @@ export function hitungRingkasan(m: MasukanRingkasan): Ringkasan {
     (m.uangLangsung ?? m.untungLangsung) +
     (m.pelunasanMasuk ?? 0) -
     (m.pelunasanKeluar ?? 0) +
+    (m.saldoPembeliMasuk ?? 0) -
+    (m.saldoPembeliKembali ?? 0) -
+    (m.saldoPenjualKeluar ?? 0) +
+    (m.saldoPenjualKembali ?? 0) +
     m.tambahModal -
     m.ambilUang
-  const modalAwal = m.kasAwal + m.nilaiStokAwal + (m.piutangAwal ?? 0) - (m.hutangAwal ?? 0)
-  const totalHarta = kasAkhir + m.nilaiStokAkhir + (m.piutangAkhir ?? 0)
-  const totalModalLaba = modalAwal + m.tambahModal - m.ambilUang + laba + (m.hutangAkhir ?? 0)
+  const modalAwal =
+    m.kasAwal + m.nilaiStokAwal + (m.piutangAwal ?? 0) + (m.saldoPenjualAwal ?? 0) - (m.hutangAwal ?? 0) - (m.saldoPembeliAwal ?? 0)
+  const totalHarta = kasAkhir + m.nilaiStokAkhir + (m.piutangAkhir ?? 0) + (m.saldoPenjualAkhir ?? 0)
+  const totalModalLaba = modalAwal + m.tambahModal - m.ambilUang + laba + (m.hutangAkhir ?? 0) + (m.saldoPembeliAkhir ?? 0)
   return { laba, kasAkhir, modalAwal, totalHarta, totalModalLaba, seimbang: totalHarta === totalModalLaba }
 }
 

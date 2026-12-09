@@ -24,6 +24,8 @@ const NB: NotaTersimpan = {
   total_beli: 0,
   dp: 0,
   dp_beli: 0,
+  potong_saldo: 0,
+  potong_saldo_beli: 0,
   penjual: { nama: 'Pak Slamet', no_hp: '0813-1111-2222', alamat: 'Desa Sukamaju' },
   pembeli: null,
   nota_item: [item(2, 'Aluminium', 30, 1, 25000, 725000), item(1, 'Tembaga', 12.5, 0.5, 122000, 1464000)],
@@ -40,6 +42,8 @@ const NL: NotaTersimpan = {
   total_beli: 4800000,
   dp: 0,
   dp_beli: 0,
+  potong_saldo: 0,
+  potong_saldo_beli: 0,
   penjual: { nama: 'Pak Darto', no_hp: null, alamat: null },
   pembeli: { nama: 'Pabrik C', no_hp: null, alamat: 'Kawasan Industri' },
   nota_item: [item(1, 'Tembaga', 40, 0, 126000, 5040000, 120000, 4800000)],
@@ -81,6 +85,20 @@ describe('dokumenNota (SPEC 9)', () => {
     const nl = { ...NL, dp: 1000000, dp_beli: 2000000 }
     expect(dokumenNota(nl, 'Bu Owner', 'jual').dp).toBe(1000000)
     expect(dokumenNota(nl, 'Bu Owner', 'beli').dp).toBe(2000000)
+  })
+
+  it('potongan saldo tampil sebagai DP (0013)', () => {
+    const total = NB.total
+    // saldo menutup sebagian, sisanya dibayar saat nota (dp = total − saldo) → DP = saldo saja
+    expect(dokumenNota({ ...NB, potong_saldo: 300000, dp: total - 300000 }, 'x').dp).toBe(300000)
+    // saldo + uang sebagian, masih ada sisa → DP = saldo + uang
+    expect(dokumenNota({ ...NB, potong_saldo: 300000, dp: 100000 }, 'x').dp).toBe(400000)
+    // saldo menutup semua → DP = total
+    expect(dokumenNota({ ...NB, potong_saldo: total, dp: 0 }, 'x').dp).toBe(total)
+    // langsung: sisi penjual memakai saldo di penjual
+    const nl = { ...NL, potong_saldo_beli: 1000000, dp_beli: NL.total_beli - 1000000 }
+    expect(dokumenNota(nl, 'x', 'beli').dp).toBe(1000000)
+    expect(dokumenNota(nl, 'x', 'jual').dp).toBe(0)
   })
 
   it('nota batal ditandai', () => {

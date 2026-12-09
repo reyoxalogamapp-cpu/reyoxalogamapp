@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  adaSaldo,
   adaSisaDp,
   barisKas,
   barisNeraca,
@@ -37,6 +38,12 @@ const S7: RingkasanBulan = {
   uang_langsung: 240000,
   pelunasan_masuk: 0,
   pelunasan_keluar: 0,
+  pelunasan_saldo_masuk: 0,
+  pelunasan_saldo_keluar: 0,
+  saldo_pembeli_masuk: 0,
+  saldo_pembeli_kembali: 0,
+  saldo_penjual_keluar: 0,
+  saldo_penjual_kembali: 0,
   tambah_modal: 0,
   ambil_uang: 0,
   kas_akhir: 55296000,
@@ -46,6 +53,10 @@ const S7: RingkasanBulan = {
   piutang_akhir: 0,
   hutang_awal: 0,
   hutang_akhir: 0,
+  saldo_pembeli_awal: 0,
+  saldo_pembeli_akhir: 0,
+  saldo_penjual_awal: 0,
+  saldo_penjual_akhir: 0,
   modal_awal: 110710000,
   total_harta: 110939408,
   total_modal_laba: 110939408,
@@ -61,6 +72,10 @@ const S7_DP: RingkasanBulan = {
   kas_akhir: 55296000 - 5245000 + 964000,
   piutang_akhir: 5245000,
   hutang_akhir: 964000,
+  saldo_pembeli_awal: 0,
+  saldo_pembeli_akhir: 0,
+  saldo_penjual_awal: 0,
+  saldo_penjual_akhir: 0,
   total_harta: 110939408 + 964000,
   total_modal_laba: 110939408 + 964000,
 }
@@ -140,6 +155,60 @@ describe('kas & neraca (S7)', () => {
       'Kas akhir',
     ])
     expect(nadaAngka(k[3])).toBe('merah')
+  })
+  it('saldo customer (0013, angka dari saldo_0013.test.sql): baris kas & neraca, tetap seimbang', () => {
+    const r: RingkasanBulan = {
+      ...S7_DP,
+      kas_awal: 50000000,
+      uang_jual: 2245000,
+      uang_beli: 200000,
+      uang_langsung: -1800000,
+      untung_langsung: 240000,
+      pelunasan_masuk: 0,
+      pelunasan_keluar: 0,
+      saldo_pembeli_masuk: 10000000,
+      saldo_penjual_keluar: 3000000,
+      tambah_modal: 0,
+      ambil_uang: 0,
+      kas_akhir: 57245000,
+      nilai_stok_akhir: 21624000,
+      piutang_akhir: 1560000,
+      hutang_akhir: 264000,
+      saldo_pembeli_awal: 2000000,
+      saldo_pembeli_akhir: 2000000,
+      saldo_penjual_akhir: 0,
+      modal_awal: 77460000,
+      laba: 705000,
+      total_harta: 80429000,
+      total_modal_laba: 80429000,
+    }
+    const k = barisKas(r)
+    expect(k.map((b) => b.label)).toEqual([
+      'Kas awal bulan',
+      '+ Uang masuk dari nota jual',
+      '− Uang keluar untuk nota beli',
+      '+ Transaksi langsung (masuk − keluar)',
+      '+ Saldo dititip pembeli',
+      '− Saldo diberikan ke penjual',
+      'Kas akhir',
+    ])
+    expect(50000000 + 2245000 - 200000 - 1800000 + 10000000 - 3000000).toBe(r.kas_akhir)
+    const n = barisNeraca(r)
+    const jumlah = (d: typeof n.harta) => d.filter((b) => !b.jumlah).reduce((s, b) => s + b.nilai, 0)
+    expect(n.modal.map((b) => b.label)).toContain('Saldo titipan pembeli')
+    expect(n.harta.map((b) => b.label)).not.toContain('Saldo saya di penjual')
+    expect(jumlah(n.harta)).toBe(r.total_harta)
+    expect(jumlah(n.modal)).toBe(r.total_modal_laba)
+    expect(adaSaldo(r)).toBe(true)
+    expect(adaSaldo(S7)).toBe(false)
+    expect(judulModalNeraca({ hutang_akhir: 0, saldo_pembeli_akhir: 5 })).toBe('MODAL, LABA & HUTANG')
+    expect(judulModalNeraca({ hutang_akhir: 0, saldo_pembeli_akhir: 0 })).toBe('MODAL & LABA')
+    // saldo di penjual = harta
+    const h = barisNeraca({ ...r, saldo_penjual_akhir: 300000, total_harta: r.total_harta + 300000 }).harta
+    expect(h.map((b) => b.label)).toContain('Saldo saya di penjual')
+    const k2 = barisKas({ ...r, saldo_pembeli_kembali: 1, saldo_penjual_kembali: 2 }).map((b) => b.label)
+    expect(k2).toContain('− Saldo dikembalikan ke pembeli')
+    expect(k2).toContain('+ Saldo dikembalikan penjual')
   })
   it('rumus laba (SPEC 7.3)', () => {
     expect(teksRumusLaba(S7)).toBe('Laba = untung penjualan 339.641 + untung langsung 240.000 − selisih audit 350.233 = 229.408.')

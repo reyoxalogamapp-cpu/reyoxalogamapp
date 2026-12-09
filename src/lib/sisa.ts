@@ -1,9 +1,12 @@
 /**
- * Sisa belum lunas (migration 0012). Nota yang memakai DP menyisakan tagihan:
- * - pembeli (nota jual & langsung): total − DP − pelunasan dari pembeli → uang yang akan MASUK
- * - penjual (nota beli: total − DP; langsung: total beli − DP ke penjual) → uang yang akan KELUAR
- * DP kosong (0) = lunas saat nota. Nota yang dibatalkan tidak punya sisa.
- * Aturannya sama dengan view `sisa_nota` dan `simpan_pelunasan` di database.
+ * Sisa belum lunas (migration 0012, potongan saldo 0013). Tiap sisi nota punya tagihan T,
+ * potongan saldo S, dan kolom dp D:
+ *   uang saat nota = T bila S = 0 dan D = 0 (lunas), selain itu D
+ *   sisa           = T − S − uang saat nota − pelunasan
+ * - pembeli (nota jual & langsung) → uang yang akan MASUK
+ * - penjual (nota beli; langsung: total beli) → uang yang akan KELUAR
+ * Nota yang dibatalkan tidak punya sisa.
+ * Aturannya sama dengan view `sisi_nota`/`sisa_nota` dan `simpan_pelunasan` di database.
  */
 
 export type PihakSisa = 'pembeli' | 'penjual'
@@ -12,7 +15,10 @@ export interface SisiSisa {
   pihak: PihakSisa
   /** Yang harus dibayar untuk pihak ini (total nota / total nota beli) */
   tagihan: number
-  dp: number
+  /** Dipotong dari saldo customer saat nota */
+  potong: number
+  /** Uang yang dibayar saat nota (DP) */
+  tunai: number
   dilunasi: number
   sisa: number
 }
@@ -24,6 +30,8 @@ export interface NotaUntukSisa {
   total_beli: number
   dp: number
   dp_beli: number
+  potong_saldo: number
+  potong_saldo_beli: number
 }
 
 export interface PelunasanRingkas {
@@ -34,18 +42,40 @@ export interface PelunasanRingkas {
 /** "dari pembeli" / "ke penjual" */
 export const ARAH_PIHAK: Record<PihakSisa, string> = { pembeli: 'dari pembeli', penjual: 'ke penjual' }
 
-/** Sisi nota yang memakai DP (urut: pembeli dulu, lalu penjual). Nota tanpa DP → []. */
+/** Uang yang dibayar saat nota untuk satu sisi (sama dengan `bayar_tunai` di database). */
+export function bayarTunai(tagihan: number, potong: number, dp: number): number {
+  return potong === 0 && dp === 0 ? tagihan : dp
+}
+
+/**
+ * Angka "DP" di nota cetak (keputusan owner: potongan saldo tampil sebagai DP).
+ * Tanpa saldo = DP biasa. Dengan saldo = saldo + DP bila masih ada sisa; bila sisanya
+ * dibayar lunas saat nota, DP = saldo saja (SISA di kertas = yang dibayar saat itu).
+ */
+export function dpCetak(tagihan: number, potong: number, dp: number): number {
+  if (potong <= 0) return dp
+  return potong + (tagihan - potong - dp > 0 ? dp : 0)
+}
+
+/** Data bayar per sisi nota: pembeli (jual & langsung) lalu penjual (beli & langsung). */
+export function sisiNota(n: NotaUntukSisa): { pihak: PihakSisa; tagihan: number; potong: number; dp: number }[] {
+  const hasil: { pihak: PihakSisa; tagihan: number; potong: number; dp: number }[] = []
+  if (n.jenis === 'jual' || n.jenis === 'langsung') hasil.push({ pihak: 'pembeli', tagihan: n.total, potong: n.potong_saldo, dp: n.dp })
+  if (n.jenis === 'beli') hasil.push({ pihak: 'penjual', tagihan: n.total, potong: n.potong_saldo, dp: n.dp })
+  if (n.jenis === 'langsung') hasil.push({ pihak: 'penjual', tagihan: n.total_beli, potong: n.potong_saldo_beli, dp: n.dp_beli })
+  return hasil
+}
+
+/** Sisi nota yang tidak lunas saat nota dibuat (urut: pembeli dulu, lalu penjual). Nota lunas → []. */
 export function sisiSisa(n: NotaUntukSisa, pelunasan: PelunasanRingkas[] = []): SisiSisa[] {
   if (n.status !== 'aktif') return []
   const hasil: SisiSisa[] = []
-  const tambah = (pihak: PihakSisa, tagihan: number, dp: number) => {
-    if (dp <= 0) return
+  for (const { pihak, tagihan, potong, dp } of sisiNota(n)) {
+    const tunai = bayarTunai(tagihan, potong, dp)
+    if (tagihan - potong - tunai <= 0) continue
     const dilunasi = pelunasan.filter((p) => p.pihak === pihak).reduce((s, p) => s + p.jumlah, 0)
-    hasil.push({ pihak, tagihan, dp, dilunasi, sisa: tagihan - dp - dilunasi })
+    hasil.push({ pihak, tagihan, potong, tunai, dilunasi, sisa: tagihan - potong - tunai - dilunasi })
   }
-  if (n.jenis === 'jual' || n.jenis === 'langsung') tambah('pembeli', n.total, n.dp)
-  if (n.jenis === 'beli') tambah('penjual', n.total, n.dp)
-  if (n.jenis === 'langsung') tambah('penjual', n.total_beli, n.dp_beli)
   return hasil
 }
 
@@ -72,6 +102,9 @@ export interface BarisSisa {
   customer_id: number | null
   customer_nama: string | null
   tagihan: number
+  /** Dipotong dari saldo customer saat nota */
+  potong_saldo: number
+  /** Uang yang dibayar saat nota */
   dp: number
   dilunasi: number
   sisa: number

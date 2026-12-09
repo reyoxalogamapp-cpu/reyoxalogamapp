@@ -17,6 +17,7 @@ import { Tombol, kelasTombol } from '../components/Tombol'
 import { useBatalNota, useNota } from '../hooks/queries/nota'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import { usePengguna } from '../hooks/queries/pengguna'
+import { useSaldoCustomer } from '../hooks/queries/saldo'
 import { useHapusPelunasan, useSimpanPelunasan, type Pelunasan } from '../hooks/queries/sisa'
 import { useAkun } from '../hooks/usePeran'
 import { dokumenNota, type NotaTersimpan, type SisiNota } from '../lib/dokumenNota'
@@ -24,7 +25,8 @@ import { angkaKg, rupiah } from '../lib/format'
 import { pesanGalatData } from '../lib/galatData'
 import { kirimPdf, unduhFile } from '../lib/pdf/bagikan'
 import type { DataUsaha } from '../lib/pdf/notaPdf'
-import { ARAH_PIHAK, cekPelunasan, sisiSisa, type PihakSisa, type SisiSisa } from '../lib/sisa'
+import { NAMA_SALDO, pesanSaldoKurang, saldoDari } from '../lib/saldo'
+import { ARAH_PIHAK, bayarTunai, cekPelunasan, sisiSisa, type PihakSisa, type SisiSisa } from '../lib/sisa'
 import { hariIniJakarta, tanggalHariBulan, tanggalJamNota, tanggalPanjangDari } from '../lib/tanggal'
 
 const NAMA_JENIS = { beli: 'Nota beli', jual: 'Nota jual', langsung: 'Transaksi langsung' } as const
@@ -224,29 +226,34 @@ function InfoNota({ n, pencatat, owner }: { n: Nota; pencatat: string; owner: bo
   baris.push(['Pembayaran', n.pembayaran === 'transfer' ? 'Transfer' : 'Tunai'])
   baris.push(['Dicatat oleh', pencatat])
   baris.push(['Berat bersih', `${angkaKg(n.total_berat)} kg`])
-  // DP: kas menghitung DP; sisa (total − DP − pelunasan) belum lunas sampai dilunasi (lib/sisa.ts).
-  // Nota batal: DP & sisanya tidak dihitung lagi, ditampilkan seperti saat nota dibuat.
+  // DP & potongan saldo: kas menghitung uang saat nota; sisa (total − saldo − DP − pelunasan) belum lunas
+  // sampai dilunasi (lib/sisa.ts). Nota batal: ditampilkan seperti saat nota dibuat.
   const sisi = sisiSisa(n, n.pelunasan)
-  const dp = (pihak: PihakSisa, nilai: number, total: number) => {
-    if (nilai <= 0) return
+  const dp = (pihak: PihakSisa, nilai: number, total: number, potong: number) => {
+    if (nilai <= 0 && potong <= 0) return
     const arah = ARAH_PIHAK[pihak]
     const s = sisi.find((x) => x.pihak === pihak)
-    baris.push([`DP ${arah}`, rupiah(nilai)])
-    if (!s) baris.push([`Sisa ${arah}`, rupiah(total - nilai)])
-    else {
+    if (potong > 0) {
+      baris.push([`Potong ${NAMA_SALDO[pihak].toLowerCase()}`, rupiah(potong)])
+      baris.push([`Dibayar ${arah} saat nota`, rupiah(bayarTunai(total, potong, nilai))])
+    } else baris.push([`DP ${arah}`, rupiah(nilai)])
+    if (!s) {
+      const sisaAwal = total - potong - bayarTunai(total, potong, nilai)
+      baris.push([`Sisa ${arah}`, sisaAwal > 0 ? rupiah(sisaAwal) : <span className="text-hijau">Lunas</span>])
+    } else {
       if (s.dilunasi > 0) baris.push([`Pelunasan ${arah}`, rupiah(s.dilunasi)])
       baris.push([`Sisa ${arah}`, s.sisa > 0 ? rupiah(s.sisa) : <span className="text-hijau">Lunas</span>])
     }
   }
   if (jenis === 'langsung') {
     baris.push(['Tagih ke pembeli', rupiah(n.total)])
-    dp('pembeli', n.dp, n.total)
+    dp('pembeli', n.dp, n.total, n.potong_saldo)
     baris.push(['Bayar ke penjual', rupiah(n.total_beli)])
-    dp('penjual', n.dp_beli, n.total_beli)
+    dp('penjual', n.dp_beli, n.total_beli, n.potong_saldo_beli)
     if (owner) baris.push(['Untung', <span className="text-hijau">{rupiah(n.untung)}</span>])
   } else {
     baris.push(['Total', rupiah(n.total)])
-    dp(jenis === 'beli' ? 'penjual' : 'pembeli', n.dp, n.total)
+    dp(jenis === 'beli' ? 'penjual' : 'pembeli', n.dp, n.total, n.potong_saldo)
   }
   if (n.catatan) baris.push(['Catatan', n.catatan])
   const belumLunas = sisi.some((s) => s.sisa > 0)
@@ -263,7 +270,7 @@ function InfoNota({ n, pencatat, owner }: { n: Nota; pencatat: string; owner: bo
           {belumLunas && <Badge varian="emas">Belum lunas</Badge>}
         </span>
       </div>
-      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[14px]">
+      <dl className="m-0 grid grid-cols-[fit-content(55%)_1fr] gap-x-4 gap-y-1.5 text-[14px]">
         {baris.map(([k, v]) => (
           <div key={k} className="contents">
             <dt className="text-teks-2">{k}</dt>
@@ -303,7 +310,7 @@ function PelunasanNota({ n, owner, namaPengguna }: { n: Nota; owner: boolean; na
         Pelunasan sisa DP
       </h2>
       <p className="m-0 text-[12px] text-teks-2">
-        Sisa yang dibayar belakangan masuk/keluar kas pada tanggal pelunasan. Nota cetak tidak berubah.
+        Sisa yang dibayar belakangan masuk/keluar kas pada tanggal pelunasan; yang dibayar dari saldo tidak mengubah kas. Nota cetak tidak berubah.
       </p>
       {sisi.map((s) => {
         const riwayat = n.pelunasan.filter((p) => p.pihak === s.pihak)
@@ -322,6 +329,7 @@ function PelunasanNota({ n, owner, namaPengguna }: { n: Nota; owner: boolean; na
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="text-[14px] font-bold tabular-nums">
                         {tanggalHariBulan(`${p.tanggal}T12:00:00+07:00`)} · {rupiah(p.jumlah)}
+                        {p.dari_saldo ? ' · dari saldo' : ''}
                       </span>
                       <span className="truncate text-[12px] text-teks-2">
                         {[p.keterangan, `dicatat ${namaPengguna(p.dibuat_oleh)}`].filter(Boolean).join(' · ')}
@@ -362,7 +370,7 @@ function PelunasanNota({ n, owner, namaPengguna }: { n: Nota; owner: boolean; na
           akanHapus && (
             <p className="m-0">
               Pelunasan {ARAH_PIHAK[akanHapus.pihak as PihakSisa]} {rupiah(akanHapus.jumlah)} · {tanggalPanjangDari(akanHapus.tanggal)}. Sisa nota
-              bertambah lagi dan kas dikembalikan.
+              bertambah lagi dan {akanHapus.dari_saldo ? 'saldo customer dikembalikan' : 'kas dikembalikan'}.
             </p>
           )
         }
@@ -396,30 +404,41 @@ function FormPelunasan({
   onTersimpan: (teks: string) => void
 }) {
   const simpan = useSimpanPelunasan()
+  const daftarSaldo = useSaldoCustomer().data
   const hariIni = hariIniJakarta()
   const tanggalNota = hariIniJakarta(new Date(n.tanggal))
   const [untuk, setUntuk] = useState<SisiSisa | null>(null)
   const [jumlah, setJumlah] = useState<number | null>(null)
   const [tanggal, setTanggal] = useState(hariIni)
   const [keterangan, setKeterangan] = useState('')
+  const [dariSaldo, setDariSaldo] = useState(false)
   const [galat, setGalat] = useState<string | null>(null)
 
-  // Dialog dibuka untuk pihak lain: isi ulang, jumlah awal = seluruh sisa.
+  // Dialog dibuka untuk pihak lain: isi ulang, jumlah awal = seluruh sisa, bayar dengan uang.
   if (sisi !== untuk) {
     setUntuk(sisi)
     if (sisi) {
       setJumlah(sisi.sisa)
       setTanggal(hariIni)
       setKeterangan('')
+      setDariSaldo(false)
       setGalat(null)
     }
   }
 
   const sisa = untuk?.sisa ?? 0
+  const customerId = untuk?.pihak === 'penjual' ? n.penjual_id : n.pembeli_id
+  const saldo = untuk ? saldoDari(daftarSaldo, customerId, untuk.pihak) : 0
   const lebih = jumlah != null && jumlah > sisa
+  const saldoKurang = dariSaldo && jumlah != null && jumlah > saldo
   const tanggalSah = /^\d{4}-\d{2}-\d{2}$/.test(tanggal) && tanggal <= hariIni && tanggal >= tanggalNota
-  const bisa = untuk != null && cekPelunasan(jumlah, sisa) == null && tanggalSah
+  const bisa = untuk != null && cekPelunasan(jumlah, sisa) == null && tanggalSah && !saldoKurang
   const nama = untuk?.pihak === 'penjual' ? n.penjual?.nama : n.pembeli?.nama
+
+  function pilihSumber(saldoDipakai: boolean) {
+    setDariSaldo(saldoDipakai)
+    setJumlah(saldoDipakai ? Math.min(sisa, saldo) : sisa)
+  }
 
   return (
     <ConfirmDialog
@@ -433,11 +452,11 @@ function FormPelunasan({
         if (!bisa || !untuk || jumlah == null) return
         setGalat(null)
         simpan.mutate(
-          { nota_id: n.id, pihak: untuk.pihak, jumlah, tanggal, keterangan: keterangan.trim() || null },
+          { nota_id: n.id, pihak: untuk.pihak, jumlah, tanggal, keterangan: keterangan.trim() || null, dari_saldo: dariSaldo },
           {
             onSuccess: () =>
               onTersimpan(
-                `Pelunasan ${rupiah(jumlah)} ${ARAH_PIHAK[untuk.pihak]} tercatat. ${
+                `Pelunasan ${rupiah(jumlah)} ${ARAH_PIHAK[untuk.pihak]}${dariSaldo ? ' (dari saldo)' : ''} tercatat. ${
                   jumlah === sisa ? 'Sisa sudah lunas.' : `Sisa tinggal ${rupiah(sisa - jumlah)}.`
                 }`,
               ),
@@ -451,6 +470,24 @@ function FormPelunasan({
             {n.nomor}
             {nama ? ` · ${nama}` : ''}. Sisa saat ini <strong className="text-teks tabular-nums">{rupiah(sisa)}</strong>.
           </p>
+          {untuk && saldo > 0 && (
+            <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+              <legend className="mb-1.5 p-0 text-[13px] font-semibold text-teks-2">Dibayar dengan</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {([false, true] as const).map((x) => (
+                  <label
+                    key={String(x)}
+                    className="flex min-h-11 cursor-pointer flex-col items-center justify-center rounded-tombol border border-garis-2 bg-putih px-2 py-1 text-center text-[14px] font-bold text-teks has-checked:border-emas has-checked:bg-emas-gradasi has-checked:text-hitam has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-emas-tua"
+                  >
+                    <input type="radio" name="pelunasan-sumber" checked={dariSaldo === x} onChange={() => pilihSumber(x)} className="sr-only" />
+                    {x ? 'Saldo' : 'Uang (kas)'}
+                    {x && <span className="text-[12px] font-semibold tabular-nums">{rupiah(saldo)}</span>}
+                  </label>
+                ))}
+              </div>
+              {dariSaldo && <span className="text-[12px] text-teks-2">Dipotong dari {NAMA_SALDO[untuk.pihak].toLowerCase()}; kas tidak berubah.</span>}
+            </fieldset>
+          )}
           <AngkaInput
             id="pelunasan-jumlah"
             label="Jumlah dibayar"
@@ -460,6 +497,10 @@ function FormPelunasan({
             keterangan={
               lebih ? (
                 <span className="text-[12px] font-semibold text-merah">Lebih dari sisa ({rupiah(sisa)})</span>
+              ) : saldoKurang && untuk ? (
+                <span className="text-[12px] font-semibold text-merah">
+                  {pesanSaldoKurang(untuk.pihak)} (saldo {rupiah(saldo)})
+                </span>
               ) : jumlah != null && jumlah > 0 ? (
                 <span className="text-[12px] text-teks-2 tabular-nums">
                   {jumlah === sisa ? 'Lunas setelah disimpan' : `Sisa setelah ini ${rupiah(sisa - jumlah)}`}
@@ -566,6 +607,9 @@ function DialogBatal({ n, buka, onTutup, onBerhasil }: { n: Nota; buka: boolean;
             tidak bisa diaktifkan lagi.
           </p>
           {(n.dp > 0 || n.dp_beli > 0) && <p className="m-0">DP dan pelunasan nota ini tidak dihitung lagi di kas.</p>}
+          {(n.potong_saldo > 0 || n.potong_saldo_beli > 0 || n.pelunasan.some((p) => p.dari_saldo)) && (
+            <p className="m-0">Saldo customer yang dipakai nota ini dikembalikan.</p>
+          )}
           <IsianPanjang
             id="alasan-batal"
             label="Alasan batal (wajib)"

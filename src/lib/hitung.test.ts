@@ -349,3 +349,45 @@ describe('hitungRingkasan dengan DP & pelunasan (0012, sama dengan sisa_dp_0012.
     expect(lama.seimbang).toBe(true)
   })
 })
+
+describe('hitungRingkasan dengan saldo customer (0013, sama dengan saldo_0013.test.sql)', () => {
+  const dasar = {
+    kasAwal: 50000000,
+    pembelian: 1464000,
+    penjualan: 9765000,
+    untungPenjualan: 465000,
+    untungLangsung: 240000,
+    selisihAudit: 0,
+    tambahModal: 0,
+    ambilUang: 0,
+    nilaiStokAwal: 29460000,
+    nilaiStokAkhir: 21624000,
+    uangJual: 2245000,
+    uangBeli: 200000,
+    uangLangsung: -1800000,
+    piutangAkhir: 1560000,
+    hutangAkhir: 264000,
+    saldoPembeliMasuk: 10000000,
+    saldoPenjualKeluar: 3000000,
+    saldoPembeliAwal: 2000000,
+    saldoPembeliAkhir: 2000000,
+  }
+  it('kas ikut setoran saldo; modal awal dikurangi saldo lama pembeli; neraca seimbang', () => {
+    const r = hitungRingkasan(dasar)
+    expect(r.kasAkhir).toBe(57245000)
+    expect(r.modalAwal).toBe(77460000)
+    expect(r.laba).toBe(705000)
+    expect(r.totalHarta).toBe(80429000)
+    expect(r.seimbang).toBe(true)
+  })
+  it('pelunasan dari saldo: kas tetap, piutang & saldo pembeli turun bersama', () => {
+    const r = hitungRingkasan({ ...dasar, piutangAkhir: 520000, saldoPembeliAkhir: 960000 })
+    expect(r.kasAkhir).toBe(57245000)
+    expect(r.seimbang).toBe(true)
+  })
+  it('pengembalian saldo: kas & saldo turun bersama', () => {
+    const r = hitungRingkasan({ ...dasar, saldoPembeliKembali: 460000, saldoPembeliAkhir: 1540000 })
+    expect(r.kasAkhir).toBe(56785000)
+    expect(r.seimbang).toBe(true)
+  })
+})

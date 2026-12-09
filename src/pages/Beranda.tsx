@@ -11,6 +11,8 @@ import { useBarang } from '../hooks/queries/barang'
 import { useNota7Hari, useNotaTerakhir } from '../hooks/queries/nota'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import { useSisaBelumLunas } from '../hooks/queries/sisa'
+import { useSaldoCustomer } from '../hooks/queries/saldo'
+import { kelompokkanSaldo, NAMA_SALDO } from '../lib/saldo'
 import { usePeran } from '../hooks/usePeran'
 import { angka, angkaBertanda, kg, rupiah } from '../lib/format'
 import type { JenisNota } from '../lib/hitung'
@@ -114,6 +116,7 @@ export default function Beranda() {
         </div>
 
         <KartuBelumLunas />
+        <KartuSaldo />
 
         <div className="grid grid-cols-1 items-start gap-3.5 tablet:grid-cols-2 tablet:gap-4 desktop:gap-6">
           {/* Stok gudang */}
@@ -236,6 +239,41 @@ export default function Beranda() {
 }
 
 /** Sisa DP yang belum dibayar (0012). Hanya tampil bila ada; ketuk → /sisa. */
+/** Saldo customer (0013): selalu tampil supaya halaman saldo mudah ditemukan. */
+function KartuSaldo() {
+  const saldo = useSaldoCustomer()
+  if (!saldo.data) return null
+  const kolom = (['pembeli', 'penjual'] as const).map((p) => ({ label: NAMA_SALDO[p], r: kelompokkanSaldo(saldo.data, p) }))
+  const kosong = kolom.every((k) => k.r.customer.length === 0)
+  return (
+    <Link
+      to="/saldo"
+      className="flex flex-col gap-2 rounded-kartu border border-garis bg-putih px-4 py-3 text-teks no-underline shadow-tipis hover:border-emas"
+    >
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-[15px] font-extrabold">Saldo customer</span>
+        <span className="flex items-center gap-1 text-[13px] font-bold text-emas-tua underline underline-offset-4">
+          {kosong ? 'Catat saldo' : 'Rincian'}
+          <Ikon nama="lanjut" ukuran={16} tebal={2} />
+        </span>
+      </span>
+      {kosong ? (
+        <span className="text-[13px] text-teks-2">Titipan pembeli atau uang yang Anda berikan lebih dulu ke penjual. Bisa memotong nota.</span>
+      ) : (
+        <span className="grid grid-cols-2 gap-3">
+          {kolom.map((k) => (
+            <span key={k.label} className="flex min-w-0 flex-col">
+              <span className="text-[12px] text-teks-2">{k.label}</span>
+              <span className="truncate text-[17px] font-extrabold tabular-nums">{rupiah(k.r.total)}</span>
+              <span className="text-[12px] text-teks-2">{k.r.customer.length} customer</span>
+            </span>
+          ))}
+        </span>
+      )}
+    </Link>
+  )
+}
+
 function KartuBelumLunas() {
   const sisa = useSisaBelumLunas()
   if (!sisa.data || sisa.data.length === 0) return null

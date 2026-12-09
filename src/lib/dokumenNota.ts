@@ -7,6 +7,7 @@
  * Untung tidak pernah ada di dokumen mana pun.
  */
 import type { JenisNota } from './hitung'
+import { dpCetak } from './sisa'
 
 interface Pihak {
   nama: string
@@ -27,6 +28,9 @@ export interface NotaTersimpan {
   dp: number
   /** Khusus langsung: DP ke penjual */
   dp_beli: number
+  /** Dipotong dari saldo customer (0013); di kertas tampil sebagai DP */
+  potong_saldo: number
+  potong_saldo_beli: number
   penjual: Pihak | null
   pembeli: Pihak | null
   nota_item: {
@@ -112,7 +116,8 @@ export function dokumenNota(n: NotaTersimpan, dicatatOleh: string, sisi: SisiNot
     baris,
     totalBerat: n.total_berat,
     total: pakaiHargaBeli ? n.total_beli : n.total,
-    dp: pakaiHargaBeli ? n.dp_beli : n.dp,
+    // Potongan saldo tampil sebagai DP (keputusan owner 2026-12-09)
+    dp: pakaiHargaBeli ? dpCetak(n.total_beli, n.potong_saldo_beli, n.dp_beli) : dpCetak(n.total, n.potong_saldo, n.dp),
     batal: n.status === 'batal',
     namaFile: `${n.nomor}_${namaUntukFile(nama ?? 'customer')}.pdf`,
     teksBagikan: `Nota ${n.nomor} dari Reyoxa Logam`,

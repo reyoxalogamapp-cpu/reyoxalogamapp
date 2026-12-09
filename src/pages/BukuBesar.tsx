@@ -20,6 +20,7 @@ import {
 } from '../hooks/queries/buku'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import {
+  adaSaldo,
   adaSisaDp,
   barisKas,
   barisNeraca,
@@ -554,6 +555,14 @@ function TabKas({
               Nota ber-DP: kas hanya menghitung DP. Sisanya masuk/keluar kas saat dilunasi.{' '}
               <Link to="/sisa" className="font-bold text-emas-tua underline underline-offset-4">
                 Lihat yang belum lunas
+              </Link>
+            </p>
+          )}
+          {adaSaldo(r) && (
+            <p className="m-0 mt-1 mb-2 text-[12px] leading-normal text-teks-2">
+              Saldo customer masuk/keluar kas saat dicatat; bagian nota yang dipotong saldo tidak mengubah kas lagi.{' '}
+              <Link to="/saldo" className="font-bold text-emas-tua underline underline-offset-4">
+                Lihat saldo customer
               </Link>
             </p>
           )}

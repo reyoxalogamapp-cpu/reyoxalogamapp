@@ -23,6 +23,7 @@ function segarkan(qc: ReturnType<typeof useQueryClient>) {
     qc.invalidateQueries({ queryKey: ['sisa'] }),
     qc.invalidateQueries({ queryKey: ['nota'] }),
     qc.invalidateQueries({ queryKey: ['ringkasan'] }),
+    qc.invalidateQueries({ queryKey: ['saldo'] }),
   ])
 }
 
@@ -33,6 +34,8 @@ export interface IsiPelunasan {
   /** "YYYY-MM-DD" (tanggal Jakarta) */
   tanggal: string
   keterangan: string | null
+  /** Dibayar dari saldo customer (0013): kas tidak berubah, saldo berkurang */
+  dari_saldo: boolean
 }
 
 /** Catat pelunasan lewat RPC `simpan_pelunasan` (owner & admin): database memeriksa sisa. */

@@ -306,6 +306,8 @@ export type Database = {
           pembayaran: string
           pembeli_id: number | null
           penjual_id: number | null
+          potong_saldo: number
+          potong_saldo_beli: number
           status: string
           tanggal: string
           total: number
@@ -327,6 +329,8 @@ export type Database = {
           pembayaran?: string
           pembeli_id?: number | null
           penjual_id?: number | null
+          potong_saldo?: number
+          potong_saldo_beli?: number
           status?: string
           tanggal?: string
           total?: number
@@ -348,6 +352,8 @@ export type Database = {
           pembayaran?: string
           pembeli_id?: number | null
           penjual_id?: number | null
+          potong_saldo?: number
+          potong_saldo_beli?: number
           status?: string
           tanggal?: string
           total?: number
@@ -434,6 +440,7 @@ export type Database = {
       }
       pelunasan: {
         Row: {
+          dari_saldo: boolean
           dibuat_oleh: string
           dibuat_pada: string
           id: number
@@ -444,6 +451,7 @@ export type Database = {
           tanggal: string
         }
         Insert: {
+          dari_saldo?: boolean
           dibuat_oleh: string
           dibuat_pada?: string
           id?: never
@@ -454,6 +462,7 @@ export type Database = {
           tanggal?: string
         }
         Update: {
+          dari_saldo?: boolean
           dibuat_oleh?: string
           dibuat_pada?: string
           id?: never
@@ -469,6 +478,50 @@ export type Database = {
             columns: ["nota_id"]
             isOneToOne: false
             referencedRelation: "nota"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      saldo: {
+        Row: {
+          customer_id: number
+          dibuat_oleh: string
+          dibuat_pada: string
+          id: number
+          jenis: string
+          jumlah: number
+          keterangan: string | null
+          pihak: string
+          tanggal: string
+        }
+        Insert: {
+          customer_id: number
+          dibuat_oleh: string
+          dibuat_pada?: string
+          id?: never
+          jenis: string
+          jumlah: number
+          keterangan?: string | null
+          pihak: string
+          tanggal: string
+        }
+        Update: {
+          customer_id?: number
+          dibuat_oleh?: string
+          dibuat_pada?: string
+          id?: never
+          jenis?: string
+          jumlah?: number
+          keterangan?: string | null
+          pihak?: string
+          tanggal?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "saldo_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customer"
             referencedColumns: ["id"]
           },
         ]
@@ -553,6 +606,36 @@ export type Database = {
       }
     }
     Views: {
+      riwayat_saldo: {
+        Row: {
+          customer_id: number | null
+          dibuat_oleh: string | null
+          jumlah: number | null
+          keterangan: string | null
+          nomor: string | null
+          nota_id: number | null
+          perubahan: number | null
+          pihak: string | null
+          saldo_id: number | null
+          sumber: string | null
+          tanggal: string | null
+          waktu: string | null
+        }
+        Relationships: []
+      }
+      saldo_customer: {
+        Row: {
+          customer_id: number | null
+          customer_nama: string | null
+          dipakai: number | null
+          kembali: number | null
+          masuk: number | null
+          pihak: string | null
+          saldo: number | null
+          terakhir: string | null
+        }
+        Relationships: []
+      }
       sisa_nota: {
         Row: {
           customer_id: number | null
@@ -563,21 +646,42 @@ export type Database = {
           nomor: string | null
           nota_id: number | null
           pihak: string | null
+          potong_saldo: number | null
           sisa: number | null
           tagihan: number | null
           tanggal: string | null
         }
         Relationships: []
       }
+      sisi_nota: {
+        Row: {
+          customer_id: number | null
+          dp: number | null
+          jenis: string | null
+          nota_id: number | null
+          pihak: string | null
+          potong: number | null
+          sisa_awal: number | null
+          tagihan: number | null
+          tanggal: string | null
+          tunai: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       awal_hari_jkt: { Args: { d: string }; Returns: string }
+      bayar_tunai: {
+        Args: { p_dp: number; p_potong: number; p_tagihan: number }
+        Returns: number
+      }
       batal_nota: {
         Args: { p_alasan: string; p_id: number }
         Returns: undefined
       }
       email_saya: { Args: never; Returns: string }
       foto_per_hari: { Args: never; Returns: Json }
+      hapus_saldo: { Args: { p_id: number }; Returns: undefined }
       is_owner: { Args: never; Returns: boolean }
       is_staff: { Args: never; Returns: boolean }
       nomor_baru: { Args: { p_jenis: string }; Returns: string }
@@ -591,6 +695,7 @@ export type Database = {
       simpan_audit: { Args: { p: Json }; Returns: number }
       simpan_nota: { Args: { p: Json }; Returns: Json }
       simpan_pelunasan: { Args: { p: Json }; Returns: number }
+      simpan_saldo: { Args: { p: Json }; Returns: number }
     }
     Enums: {
       [_ in never]: never

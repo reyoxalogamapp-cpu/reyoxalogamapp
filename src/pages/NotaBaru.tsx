@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AngkaInput } from '../components/AngkaInput'
+import { BayarSisi } from '../components/BayarNota'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { CustomerPicker } from '../components/CustomerPicker'
 import { DataTerisi } from '../components/DataTerisi'
@@ -17,6 +18,7 @@ import { useBarang, type Barang } from '../hooks/queries/barang'
 import type { Customer } from '../hooks/queries/customer'
 import { useSimpanNota } from '../hooks/queries/nota'
 import { usePengaturan } from '../hooks/queries/pengaturan'
+import { useSaldoCustomer } from '../hooks/queries/saldo'
 import { useAkun } from '../hooks/usePeran'
 import { angka, angkaKg, rupiah } from '../lib/format'
 import { pesanGalatData } from '../lib/galatData'
@@ -34,6 +36,8 @@ import {
   type JenisNota,
   type Stok,
 } from '../lib/hitung'
+import { BAYAR_KOSONG, cekBayar, nilaiBayar, saldoDari, type IsianBayar } from '../lib/saldo'
+import { dpCetak } from '../lib/sisa'
 import { tanggalPanjang } from '../lib/tanggal'
 
 const PILIHAN_JENIS: { nilai: JenisNota; teks: string }[] = [
@@ -147,9 +151,10 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
   const [baris, setBarisAsli] = useState<BarisNota[]>([])
   const [pembayaran, setPembayaran] = useState<'tunai' | 'transfer'>('tunai')
   const [catatan, setCatatan] = useState('')
-  // DP (uang muka): kas menghitung DP, sisanya belum lunas (0012). Langsung: dpBeli = DP ke penjual.
-  const [dp, setDp] = useState<number | null>(null)
-  const [dpBeli, setDpBeli] = useState<number | null>(null)
+  // Pembayaran per sisi: potong saldo (0013) dan DP (0012). Langsung: bayarBeli = sisi penjual.
+  const [bayar, setBayar] = useState<IsianBayar>(BAYAR_KOSONG)
+  const [bayarBeli, setBayarBeli] = useState<IsianBayar>(BAYAR_KOSONG)
+  const daftarSaldo = useSaldoCustomer().data
   const [cariLogam, setCariLogam] = useState('')
   const [semuaLogam, setSemuaLogam] = useState(false)
   /** Dialog logam baru: null = tertutup, teks = nama awal */
@@ -178,7 +183,31 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
   })
   const masukan = baris.map(keMasukan)
   const nota = hitungNota(jenis, masukan, stokAwal)
-  const galatDp = (dp ?? 0) > 0 || (dpBeli ?? 0) > 0 ? cekDp(jenis, dp ?? 0, nota.total, dpBeli ?? 0, nota.totalBeli) : null
+  // Sisi utama: beli → penjual, jual & langsung → pembeli. Langsung punya sisi penjual (bayarBeli).
+  const pihakUtama = jenis === 'beli' ? 'penjual' : 'pembeli'
+  const saldoUtama = saldoDari(daftarSaldo, (jenis === 'beli' ? penjual : pembeli)?.id, pihakUtama)
+  const saldoBeli = langsung ? saldoDari(daftarSaldo, penjual?.id, 'penjual') : 0
+  const nilai = nilaiBayar(nota.total, bayar)
+  const nilaiBeli = langsung ? nilaiBayar(nota.totalBeli, bayarBeli) : { potong: 0, dp: 0 }
+  const dpBiasa = nilai.potong === 0 ? nilai.dp : 0
+  const dpBiasaBeli = nilaiBeli.potong === 0 ? nilaiBeli.dp : 0
+  const galatDp =
+    cekBayar(pihakUtama, nota.total, bayar, saldoUtama) ??
+    (langsung ? cekBayar('penjual', nota.totalBeli, bayarBeli, saldoBeli) : null) ??
+    (dpBiasa > 0 || dpBiasaBeli > 0 ? cekDp(jenis, dpBiasa, nota.total, dpBiasaBeli, nota.totalBeli) : null)
+
+  /** Ganti customer: potongan saldo sisi itu dikosongkan (saldonya bisa berbeda). */
+  function pilihPenjual(c: Customer) {
+    setPenjual(c)
+    if (jenis === 'beli') setBayar({ ...bayar, potong: null })
+    if (langsung) setBayarBeli({ ...bayarBeli, potong: null })
+    setGalat(null)
+  }
+  function pilihPembeli(c: Customer) {
+    setPembeli(c)
+    if (jenis !== 'beli') setBayar({ ...bayar, potong: null })
+    setGalat(null)
+  }
 
   // Kartu logam: bila lebih dari 8, bisa dicari dan hanya 8 pertama yang tampil
   // (logam terpilih selalu ikut) sampai "Tampilkan semua" diketuk, supaya form tidak terdorong jauh.
@@ -303,8 +332,9 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
         pembeli_id: jenis !== 'beli' ? pembeli!.id : null,
         pembayaran,
         catatan: catatan.trim() || null,
-        dp: dp ?? 0,
-        ...(langsung ? { dp_beli: dpBeli ?? 0 } : {}),
+        dp: nilai.dp,
+        potong_saldo: nilai.potong,
+        ...(langsung ? { dp_beli: nilaiBeli.dp, potong_saldo_beli: nilaiBeli.potong } : {}),
         items: baris.map((r) => ({
           barang_id: r.barangId,
           kotor_kg: r.kotor,
@@ -324,15 +354,12 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
   }
 
   const kepada = jenis === 'beli' ? penjual : pembeli
-  const ringkas = `${langsung ? 'Untung · ' : ''}${baris.length} barang · ${angkaKg(nota.totalBerat)} kg${!langsung && (dp ?? 0) > 0 ? ` · DP ${angka(dp ?? 0)}` : ''}`
+  const dpKertas = galatDp ? 0 : dpCetak(nota.total, nilai.potong, nilai.dp)
+  const ringkas = `${langsung ? 'Untung · ' : ''}${baris.length} barang · ${angkaKg(nota.totalBerat)} kg${!langsung && dpKertas > 0 ? ` · DP ${angka(dpKertas)}` : ''}`
   const totalLabel = langsung ? rupiah(nota.untung ?? 0) : rupiah(nota.total)
   const teksSimpan = simpanNota.isPending ? 'Menyimpan…' : langsung ? 'Simpan 2 Nota' : 'Simpan Nota'
   const sibuk = simpanNota.isPending || simpanNota.isSuccess
   const pesanGalat = galat && <Pesan varian="galat">{galat}</Pesan>
-
-  /** "Sisa Rp …" di bawah kolom DP (total − DP) */
-  const keteranganDp = (n: number | null, total: number) =>
-    (n ?? 0) > 0 ? <span className="text-[12px] font-semibold text-teks-2 tabular-nums">Sisa {rupiah(Math.max(total - (n ?? 0), 0))}</span> : undefined
 
   const hargaTerakhir = (nilai: number, sekarang: number | null, pakai: (n: number) => void) =>
     nilai > 0 && sekarang !== nilai ? (
@@ -378,13 +405,13 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
         <section aria-label="Customer" className="flex flex-col gap-2 rounded-kartu bg-putih p-3.5 tablet:p-4">
           {langsung ? (
             <div className="grid grid-cols-2 gap-2">
-              <CustomerPicker label="Penjual" judul="Pilih penjual" terpilih={penjual} onPilih={setPenjual} kecuali={pembeli?.id} ringkas />
-              <CustomerPicker label="Pembeli" judul="Pilih pembeli" terpilih={pembeli} onPilih={setPembeli} kecuali={penjual?.id} ringkas />
+              <CustomerPicker label="Penjual" judul="Pilih penjual" terpilih={penjual} onPilih={pilihPenjual} kecuali={pembeli?.id} ringkas />
+              <CustomerPicker label="Pembeli" judul="Pilih pembeli" terpilih={pembeli} onPilih={pilihPembeli} kecuali={penjual?.id} ringkas />
             </div>
           ) : jenis === 'beli' ? (
-            <CustomerPicker label="Penjual (dari daftar customer)" judul="Pilih penjual" terpilih={penjual} onPilih={setPenjual} labelSamping />
+            <CustomerPicker label="Penjual (dari daftar customer)" judul="Pilih penjual" terpilih={penjual} onPilih={pilihPenjual} labelSamping />
           ) : (
-            <CustomerPicker label="Pembeli (dari daftar customer)" judul="Pilih pembeli" terpilih={pembeli} onPilih={setPembeli} labelSamping />
+            <CustomerPicker label="Pembeli (dari daftar customer)" judul="Pilih pembeli" terpilih={pembeli} onPilih={pilihPembeli} labelSamping />
           )}
         </section>
 
@@ -557,49 +584,48 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
           )}
         </section>
 
-        <section aria-label="DP (uang muka)" className="flex flex-col gap-2 rounded-kartu bg-putih p-3.5 tablet:p-4">
+        <section aria-label="Pembayaran (DP & saldo)" className="flex flex-col gap-2 rounded-kartu bg-putih p-3.5 tablet:p-4">
           {langsung ? (
-            <div className="grid grid-cols-2 gap-2.5">
-              <AngkaInput
+            <div className={`grid gap-2.5 ${saldoUtama > 0 || saldoBeli > 0 ? 'grid-cols-1 gap-3.5' : 'grid-cols-2'}`}>
+              <BayarSisi
                 id="dp-pembeli"
-                label="DP dari pembeli (Rp)"
-                jenis="rp"
-                nilai={dp}
-                onUbah={(n) => {
-                  setDp(n)
+                pihak="pembeli"
+                judul={saldoUtama > 0 || saldoBeli > 0 ? 'Dari pembeli' : undefined}
+                tagihan={nota.total}
+                nama={pembeli?.nama ?? null}
+                saldo={saldoUtama}
+                nilai={bayar}
+                onUbah={(b) => {
+                  setBayar(b)
                   setGalat(null)
                 }}
-                satuan={false}
-                placeholder="0"
-                keterangan={keteranganDp(dp, nota.total)}
               />
-              <AngkaInput
+              <BayarSisi
                 id="dp-penjual"
-                label="DP ke penjual (Rp)"
-                jenis="rp"
-                nilai={dpBeli}
-                onUbah={(n) => {
-                  setDpBeli(n)
+                pihak="penjual"
+                judul={saldoUtama > 0 || saldoBeli > 0 ? 'Ke penjual' : undefined}
+                tagihan={nota.totalBeli}
+                nama={penjual?.nama ?? null}
+                saldo={saldoBeli}
+                nilai={bayarBeli}
+                onUbah={(b) => {
+                  setBayarBeli(b)
                   setGalat(null)
                 }}
-                satuan={false}
-                placeholder="0"
-                keterangan={keteranganDp(dpBeli, nota.totalBeli)}
               />
             </div>
           ) : (
-            <AngkaInput
+            <BayarSisi
               id="dp"
-              label={jenis === 'beli' ? 'DP ke penjual (Rp)' : 'DP dari pembeli (Rp)'}
-              jenis="rp"
-              nilai={dp}
-              onUbah={(n) => {
-                setDp(n)
+              pihak={pihakUtama}
+              tagihan={nota.total}
+              nama={kepada?.nama ?? null}
+              saldo={saldoUtama}
+              nilai={bayar}
+              onUbah={(b) => {
+                setBayar(b)
                 setGalat(null)
               }}
-              satuan={false}
-              placeholder="0"
-              keterangan={keteranganDp(dp, nota.total)}
             />
           )}
           {galatDp ? (
@@ -608,7 +634,10 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
             </p>
           ) : (
             <p className="m-0 text-[12px] text-teks-2">
-              Kosong = lunas. Bila diisi, kas hanya menghitung DP; sisanya tercatat belum lunas dan dilunasi dari halaman nota.
+              {saldoUtama > 0 || saldoBeli > 0
+                ? 'Potongan saldo ditambah uang yang dibayar tercetak sebagai DP di nota. Sisa yang belum lunas dilunasi dari halaman nota.' +
+                  (langsung && (saldoUtama === 0 || saldoBeli === 0) ? ' Isian DP tanpa saldo: kosong = lunas.' : '')
+                : 'DP kosong = lunas. Bila diisi, kas hanya menghitung DP; sisanya tercatat belum lunas dan dilunasi dari halaman nota.'}
             </p>
           )}
         </section>
@@ -692,7 +721,7 @@ function FormNota({ jenis, barang, onJumlahBaris }: { jenis: JenisNota; barang: 
             }))}
             totalBerat={nota.totalBerat}
             total={nota.total}
-            dp={galatDp ? 0 : (dp ?? 0)}
+            dp={dpKertas}
           />
         </div>
         {langsung && (
