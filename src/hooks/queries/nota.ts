@@ -19,7 +19,21 @@ export interface IsiSimpanNota {
   /** Dipotong dari saldo customer (0013): jual/beli/langsung sisi pembeli; langsung sisi penjual */
   potong_saldo?: number
   potong_saldo_beli?: number
+  /** 0014: UUID dibuat di perangkat sekali per penekanan Simpan; kiriman ulang mengembalikan nota yang sama. */
+  client_id?: string
+  /** 0014: waktu nota dibuat di perangkat (ISO). Dipakai server bila nota tertahan kurang dari 48 jam. */
+  tanggal?: string
+  /** 0014: customer baru yang diketik saat sinyal putus (tanpa id); server mencari atau membuatnya dari nama. */
+  penjual_nama?: string
+  pembeli_nama?: string
   items: { barang_id: number; kotor_kg: number; potongan_kg: number; harga: number; harga_beli?: number }[]
+}
+
+/** Hasil RPC simpan_nota. sudah_ada: nota dengan client_id itu sudah tersimpan sebelumnya (0014). */
+export interface HasilSimpanNota {
+  id: number
+  nomor: string
+  sudah_ada?: boolean
 }
 
 /**
@@ -29,10 +43,10 @@ export interface IsiSimpanNota {
 export function useSimpanNota() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (isi: IsiSimpanNota): Promise<{ id: number; nomor: string }> => {
+    mutationFn: async (isi: IsiSimpanNota): Promise<HasilSimpanNota> => {
       const { data, error } = await supabase.rpc('simpan_nota', { p: isi as unknown as Json })
       if (error) throw error
-      return data as unknown as { id: number; nomor: string }
+      return data as unknown as HasilSimpanNota
     },
     onSettled: () =>
       Promise.all([

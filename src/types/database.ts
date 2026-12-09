@@ -12,6 +12,7 @@ export type Database = {
       audit: {
         Row: {
           catatan: string | null
+          client_id: string | null
           dibuat_oleh: string
           dibuat_pada: string
           id: number
@@ -21,6 +22,7 @@ export type Database = {
         }
         Insert: {
           catatan?: string | null
+          client_id?: string | null
           dibuat_oleh: string
           dibuat_pada?: string
           id?: never
@@ -30,6 +32,7 @@ export type Database = {
         }
         Update: {
           catatan?: string | null
+          client_id?: string | null
           dibuat_oleh?: string
           dibuat_pada?: string
           id?: never
@@ -295,6 +298,7 @@ export type Database = {
         Row: {
           alasan_batal: string | null
           catatan: string | null
+          client_id: string | null
           dibatalkan_pada: string | null
           dibuat_oleh: string
           dibuat_pada: string
@@ -318,6 +322,7 @@ export type Database = {
         Insert: {
           alasan_batal?: string | null
           catatan?: string | null
+          client_id?: string | null
           dibatalkan_pada?: string | null
           dibuat_oleh: string
           dibuat_pada?: string
@@ -341,6 +346,7 @@ export type Database = {
         Update: {
           alasan_batal?: string | null
           catatan?: string | null
+          client_id?: string | null
           dibatalkan_pada?: string | null
           dibuat_oleh?: string
           dibuat_pada?: string
@@ -679,6 +685,7 @@ export type Database = {
         Args: { p_alasan: string; p_id: number }
         Returns: undefined
       }
+      cari_atau_buat_customer: { Args: { p_nama: string }; Returns: number }
       email_saya: { Args: never; Returns: string }
       foto_per_hari: { Args: never; Returns: Json }
       hapus_saldo: { Args: { p_id: number }; Returns: undefined }
