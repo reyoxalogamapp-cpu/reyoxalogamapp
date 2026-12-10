@@ -143,7 +143,9 @@ function KartuDraft({ item, onHapus }: { item: ItemAntrean; onHapus: () => void 
       </span>
       {customer && <span className="truncate text-[14px] font-semibold">{customer}</span>}
       <span className="flex flex-wrap justify-between gap-x-3 text-[12px] text-teks-2 tabular-nums">
-        <span className="min-w-0 truncate">{t ? `${t.logam} · ${angkaKg(t.berat)} kg` : 'Belum ada nomor nota'}</span>
+        <span className="min-w-0 truncate">
+          {!t ? 'Belum ada nomor nota' : item.jenis === 'foto' ? t.logam : `${t.logam} · ${angkaKg(t.berat)} kg`}
+        </span>
         <span>Dibuat {tanggalJamPendek(item.dibuat)}</span>
       </span>
       {item.pesan_error && (

@@ -9,7 +9,7 @@ import { useHapusFotoLama } from '../../hooks/queries/foto'
 import { useFotoPerHari, usePemakaianPenyimpanan } from '../../hooks/queries/penyimpanan'
 import { useAkun } from '../../hooks/usePeran'
 import { angka } from '../../lib/format'
-import { pesanGalatData, pesanGalatMuat } from '../../lib/galatData'
+import { PESAN_TERTAHAN, pesanGalatData, pesanGalatMuat } from '../../lib/galatData'
 import { BATAS_PERINGATAN, fotoSebelum, PILIHAN_UMUR, teksPersen, ukuranFile, type Pemakaian } from '../../lib/penyimpanan'
 import { hariIniJakarta, mundurBulan, tanggalPanjangDari } from '../../lib/tanggal'
 import { HalamanPengaturan } from './HalamanPengaturan'
@@ -164,7 +164,7 @@ function HapusFotoLama() {
         {!sah ? (
           'Pilih tanggal hari ini atau sebelumnya.'
         ) : perHari.isPending ? (
-          'Menghitung foto…'
+          perHari.fetchStatus === 'paused' ? PESAN_TERTAHAN : 'Menghitung foto…'
         ) : perHari.isError ? (
           <span className="font-semibold text-merah">{pesanGalatMuat(perHari.error)}</span>
         ) : ada ? (

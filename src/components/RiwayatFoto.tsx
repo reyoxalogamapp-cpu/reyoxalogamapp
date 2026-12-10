@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useFotoStok, useFotoTampil, type FotoStok } from '../hooks/queries/foto'
-import { pesanGalatMuat } from '../lib/galatData'
+import { PESAN_TERTAHAN, pesanGalatMuat } from '../lib/galatData'
 import { namaBulan, rentangBulan, tanggalPendekDari } from '../lib/tanggal'
 import { FotoKecil } from './FotoGrid'
 import { GaleriFoto } from './GaleriFoto'
@@ -39,7 +39,7 @@ export function RiwayatFoto({ bulan }: { bulan: string }) {
 
       {data.isPending ? (
         <p role="status" className="m-0 text-[14px] text-teks-2">
-          Memuat…
+          {data.fetchStatus === 'paused' ? PESAN_TERTAHAN : 'Memuat…'}
         </p>
       ) : data.isError ? (
         <div className="flex flex-col gap-2">

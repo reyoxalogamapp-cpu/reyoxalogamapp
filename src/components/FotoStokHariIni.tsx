@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { Barang } from '../hooks/queries/barang'
 import { useFotoStok, useFotoTampil, useUnggahFoto } from '../hooks/queries/foto'
+import { useAntrean } from '../hooks/useAntrean'
 import { usePeran } from '../hooks/usePeran'
 import { pesanGalatFoto } from '../lib/foto'
 import { pesanGalatMuat } from '../lib/galatData'
@@ -22,6 +23,8 @@ export function FotoStokHariIni({ barang }: { barang: Barang[] }) {
   const data = useFotoStok(hariIni, geserHari(hariIni, 1))
   const { foto } = useFotoTampil(data.data)
   const unggah = useUnggahFoto()
+  // Foto yang diambil saat sinyal putus, belum terunggah (RENCANA-TABLET 3.3)
+  const menunggu = (useAntrean() ?? []).filter((i) => i.jenis === 'foto').length
   const [logam, setLogam] = useState('')
   const [buka, setBuka] = useState<number | null>(null)
   const pesan = usePesan()
@@ -35,10 +38,14 @@ export function FotoStokHariIni({ barang }: { barang: Barang[] }) {
   function pilihFile(file: File | undefined) {
     if (!file) return
     pesan.atur(null)
+    const barangId = logam ? Number(logam) : null
     unggah.mutate(
-      { file, barangId: logam ? Number(logam) : null },
+      { file, barangId, namaLogam: barang.find((b) => b.id === barangId)?.nama },
       {
-        onSuccess: () => pesan.sukses('Foto tersimpan.'),
+        onSuccess: (r) =>
+          r.antre
+            ? pesan.atur({ varian: 'info', teks: 'Sinyal putus. Foto disimpan di perangkat dan diunggah otomatis saat sinyal kembali.' })
+            : pesan.sukses('Foto tersimpan.'),
         onError: (e) => pesan.galat(pesanGalatFoto(e)),
       },
     )
@@ -50,7 +57,7 @@ export function FotoStokHariIni({ barang }: { barang: Barang[] }) {
         <h2 id="judul-foto" className="m-0 text-[15px] font-extrabold">
           Foto stok hari ini
         </h2>
-        <span className="text-[12px] text-teks-2 tabular-nums">{data.isSuccess ? `${data.data.length} foto` : ''}</span>
+        <span className="text-[12px] text-teks-2 tabular-nums">{[data.isSuccess ? `${data.data.length} foto` : '', menunggu ? `${menunggu} menunggu diunggah` : ''].filter(Boolean).join(' · ')}</span>
       </div>
 
       <Pilihan

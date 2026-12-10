@@ -13,7 +13,7 @@ import { useDaftarNota, type FilterNota } from '../hooks/queries/nota'
 import { useSisaBelumLunas } from '../hooks/queries/sisa'
 import { usePeran } from '../hooks/usePeran'
 import { angkaKg, rupiah } from '../lib/format'
-import { pesanGalatMuat } from '../lib/galatData'
+import { PESAN_TERTAHAN, pesanGalatMuat } from '../lib/galatData'
 import type { JenisNota } from '../lib/hitung'
 import { tanggalJamPendek } from '../lib/tanggal'
 import { NAMA_JENIS, namaCustomer, namaLogam, type NotaRingkas } from '../lib/notaRingkas'
@@ -131,7 +131,9 @@ export default function DaftarNota() {
           )}
         </section>
 
-        {daftar.isPending ? (
+        {daftar.isPending && daftar.fetchStatus === 'paused' ? (
+          <Pesan varian="info">{PESAN_TERTAHAN}</Pesan>
+        ) : daftar.isPending ? (
           <p role="status" className="m-0 text-[14px] text-teks-2">
             Memuat…
           </p>

@@ -14,8 +14,7 @@ import { useSaldoCustomer } from '../hooks/queries/saldo'
 import { usePengguna } from '../hooks/queries/pengguna'
 import { useAntrean } from '../hooks/useAntrean'
 import { useAkun } from '../hooks/usePeran'
-import { antrean } from '../lib/antrean'
-import { keluar } from '../lib/auth'
+import { cobaKeluar } from '../lib/auth'
 import { rupiah } from '../lib/format'
 import { ukuranFile } from '../lib/penyimpanan'
 import { pesanTolakKeluar } from '../lib/statusAntrean'
@@ -162,18 +161,10 @@ function GrupKeluar() {
   const pesan = ditolak ? pesanTolakKeluar(isi ?? []) : null
 
   async function mintaKeluar() {
-    let sisa: unknown[] = []
-    try {
-      sisa = await antrean.daftar()
-    } catch {
-      // Penyimpanan perangkat tidak bisa dibaca: jangan mengunci tombol Keluar.
-    }
-    if (sisa.length > 0) {
-      setDitolak(true)
-      return
-    }
     setSedang(true)
-    await keluar()
+    const tolak = await cobaKeluar()
+    setSedang(false)
+    setDitolak(tolak !== null)
   }
 
   return (

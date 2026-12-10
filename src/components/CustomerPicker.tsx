@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useCustomer, useCustomerTerakhir, useTambahCustomer, useUbahCustomer, type Customer } from '../hooks/queries/customer'
 import { useSinyal } from '../hooks/useAntrean'
 import { MAKS_NAMA_CUSTOMER, customerSementara, sementara } from '../lib/draftNota'
-import { pesanGalatData } from '../lib/galatData'
+import { PESAN_TERTAHAN, pesanGalatData } from '../lib/galatData'
 import { statusSinyal } from '../lib/sinyal'
 import { Badge } from './Badge'
 import { Pesan } from './Pesan'
@@ -196,7 +196,7 @@ function IsiPicker({
       />
       {galat && <Pesan varian="galat">{galat}</Pesan>}
       <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-        {semua.isPending && <p className="m-0 text-[14px] text-teks-2">Memuat…</p>}
+        {semua.isPending && <p className="m-0 text-[14px] text-teks-2">{semua.fetchStatus === 'paused' ? PESAN_TERTAHAN : 'Memuat…'}</p>}
         {hasil.map((c) => (
           <button
             key={c.id}

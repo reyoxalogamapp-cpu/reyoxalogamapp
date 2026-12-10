@@ -10,6 +10,8 @@ export interface GalatData {
 
 export const PESAN_GAGAL_SIMPAN = 'Gagal menyimpan. Coba lagi.'
 export const PESAN_TANPA_IZIN = 'Anda tidak punya izin untuk perubahan ini.'
+/** Data belum pernah dimuat di perangkat ini dan browser offline: TanStack menunda pemuatan. */
+export const PESAN_TERTAHAN = 'Sinyal putus. Data ini tampil lagi saat sinyal kembali.'
 
 /**
  * Pesan galat simpan data dalam Bahasa Indonesia.

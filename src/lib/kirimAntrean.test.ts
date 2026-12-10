@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buatAntrean, penyimpanMemori, type ItemAntrean } from './antrean'
 import {
   MAKS_PERCOBAAN_SERVER,
+  jawabanStorage,
+  sudahAdaDiStorage,
   SELANG_MS,
   golongkanGalat,
   hapusDraft,
@@ -25,6 +27,10 @@ const palsu = vi.hoisted(() => ({
   panggilan: [] as { nama: string; p: Record<string, unknown> }[],
   segarkan: { error: null as unknown },
   jumlahSegarkan: 0,
+  // Storage & tabel foto_stok tiruan
+  unggah: null as null | ((path: string) => unknown),
+  sisip: null as null | ((tabel: string, isi: Record<string, unknown>) => unknown),
+  dihapus: [] as string[],
 }))
 vi.mock('./supabase', () => ({
   supabase: {
@@ -33,6 +39,18 @@ vi.mock('./supabase', () => ({
         palsu.panggilan.push({ nama, p: args.p })
         return palsu.jawab!(nama, args.p)
       },
+    }),
+    storage: {
+      from: () => ({
+        upload: async (path: string) => palsu.unggah!(path),
+        remove: async (paths: string[]) => {
+          palsu.dihapus.push(...paths)
+          return { data: paths.map((name) => ({ name })), error: null }
+        },
+      }),
+    },
+    from: (tabel: string) => ({
+      insert: (isi: Record<string, unknown>) => ({ abortSignal: async () => palsu.sisip!(tabel, isi) }),
     }),
     auth: {
       refreshSession: async () => {
@@ -70,6 +88,9 @@ beforeEach(() => {
   palsu.panggilan = []
   palsu.segarkan = { error: null }
   palsu.jumlahSegarkan = 0
+  palsu.unggah = null
+  palsu.sisip = null
+  palsu.dihapus = []
   aturSinyal('online')
 })
 
@@ -385,6 +406,11 @@ describe('pengirim di latar (mulaiPengirim)', () => {
       dikirim.push(p.client_id as string)
       return { data: { id: dikirim.length, nomor: `NB-000${dikirim.length}` }, error: null, status: 200 }
     },
+    async unggahFoto(p) {
+      if (!ada) return PUTUS
+      dikirim.push(String(p.path))
+      return { data: { path: p.path }, error: null, status: 201 }
+    },
     async ping() {
       jumlahPing++
       return ada
@@ -460,5 +486,101 @@ describe('pengirim di latar (mulaiPengirim)', () => {
     ada = true
     await kirimSekarang()
     expect(dikirim).toEqual(['n1'])
+  })
+})
+
+describe('foto stok lewat antrean (path dari client_id)', () => {
+  const fotoBaru = (id: string) => ({
+    client_id: id,
+    jenis: 'foto' as const,
+    payload: { path: `2026-12-10/${id}.jpg`, barang_id: 1, besar: new Blob(['besar']), kecil: new Blob(['kecil']) },
+  })
+  /** Storage & tabel foto_stok tiruan: path unik di keduanya. */
+  function buatStorage() {
+    const berkas = new Set<string>()
+    const baris = new Set<string>()
+    palsu.unggah = (path) => {
+      if (berkas.has(path)) return { data: null, error: { message: 'The resource already exists', status: 400, statusCode: '409' } }
+      berkas.add(path)
+      return { data: { path }, error: null }
+    }
+    palsu.sisip = (_tabel, isi) => {
+      const path = String(isi.path)
+      if (baris.has(path)) return { data: null, error: { message: 'duplicate key', code: '23505' }, status: 409 }
+      baris.add(path)
+      return { data: null, error: null, status: 201 }
+    }
+    return { berkas, baris }
+  }
+
+  it('online: foto besar & kecil diunggah lalu dicatat; antrean kosong lagi', async () => {
+    const a = buatAntrean(penyimpanMemori(), null)
+    const st = buatStorage()
+    const r = await simpanLewatAntrean(fotoBaru('f1'), a, kurirSupabase, tanpaSegar)
+    expect(r).toEqual({ antre: false, data: { path: '2026-12-10/f1.jpg' } })
+    expect([...st.berkas]).toEqual(['2026-12-10/f1.jpg', '2026-12-10/f1_kecil.jpg'])
+    expect([...st.baris]).toEqual(['2026-12-10/f1.jpg'])
+    expect(await a.daftar()).toEqual([])
+  })
+
+  it('jawaban hilang setelah dicatat → unggah ulang: berkas sudah ada (409) & catatan sudah ada (23505) = berhasil, tidak dobel', async () => {
+    const a = buatAntrean(penyimpanMemori(), null)
+    const st = buatStorage()
+    const sisipAsli = palsu.sisip!
+    palsu.sisip = (tabel, isi) => (sisipAsli(tabel, isi), PUTUS) // tercatat, jawabannya hilang
+    expect((await simpanLewatAntrean(fotoBaru('f1'), a, kurirSupabase, tanpaSegar)).antre).toBe(true)
+    expect(await a.ambil('f1')).toMatchObject({ status: 'menunggu', percobaan: 1 })
+    palsu.sisip = sisipAsli
+    await jalankanAntrean(a, kurirSupabase, { ...tanpaSegar, paksa: true })
+    expect(await a.daftar()).toEqual([])
+    expect(st.baris.size).toBe(1)
+    expect(st.berkas.size).toBe(2)
+  })
+
+  it('sinyal putus saat unggah → menunggu; nota sesudahnya ikut menunggu (urutan tetap)', async () => {
+    const a = buatAntrean(penyimpanMemori(), null)
+    palsu.unggah = () => ({ data: null, error: { message: 'Failed to fetch' } }) // StorageUnknownError: tanpa status
+    jawab(() => ({ data: 1, error: null, status: 200 }))
+    await a.tambah(fotoBaru('f1'))
+    await a.tambah(notaBaru('n1'))
+    await jalankanAntrean(a, kurirSupabase, { ...tanpaSegar, paksa: true })
+    expect((await a.daftar()).map((i) => [i.client_id, i.status])).toEqual([
+      ['f1', 'menunggu'],
+      ['n1', 'menunggu'],
+    ])
+    expect(palsu.panggilan).toEqual([])
+    expect((await a.ambil('f1'))?.pesan_error).toBe(PESAN_KONEKSI)
+  })
+
+  it('foto ditolak (terlalu besar) → perlu dicek dengan pesan foto', async () => {
+    const a = buatAntrean(penyimpanMemori(), null)
+    palsu.unggah = () => ({ data: null, error: { message: 'Payload too large', status: 413, statusCode: '413' } })
+    await a.tambah(fotoBaru('f1'))
+    await jalankanAntrean(a, kurirSupabase, { ...tanpaSegar, paksa: true })
+    expect(await a.ambil('f1')).toMatchObject({ status: 'perlu_dicek', pesan_error: 'Ukuran foto terlalu besar.' })
+  })
+
+  it('catatan foto ditolak database → berkas yang sudah terunggah dibuang lagi', async () => {
+    const a = buatAntrean(penyimpanMemori(), null)
+    buatStorage()
+    palsu.sisip = () => ({ data: null, error: { message: 'insert or update violates foreign key constraint', code: '23503' }, status: 409 })
+    await a.tambah(fotoBaru('f1'))
+    await jalankanAntrean(a, kurirSupabase, { ...tanpaSegar, paksa: true })
+    expect(await a.ambil('f1')).toMatchObject({ status: 'perlu_dicek' })
+    expect(palsu.dihapus).toEqual(['2026-12-10/f1.jpg', '2026-12-10/f1_kecil.jpg'])
+  })
+
+  it('golongan galat Storage', () => {
+    const gol = (e: Parameters<typeof jawabanStorage>[0]) => {
+      const j = jawabanStorage(e)
+      return golongkanGalat(j.error!, j.status)
+    }
+    expect(gol({ message: 'Failed to fetch' })).toBe('jaringan')
+    expect(gol({ message: 'TimeoutError: batas waktu unggah habis' })).toBe('jaringan')
+    expect(gol({ message: 'jwt expired', status: 400, statusCode: '403' })).toBe('sesi')
+    expect(gol({ message: 'Payload too large', status: 413, statusCode: '413' })).toBe('ditolak')
+    expect(gol({ message: 'Bad gateway', status: 502, statusCode: '502' })).toBe('server')
+    expect(sudahAdaDiStorage({ message: 'The resource already exists', status: 400, statusCode: '409' })).toBe(true)
+    expect(sudahAdaDiStorage({ message: 'Payload too large', status: 413 })).toBe(false)
   })
 })

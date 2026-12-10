@@ -203,72 +203,75 @@ export default function Laporan() {
               </h2>
               {stok.isSuccess && <span className="text-[12px] text-teks-2">{stok.data.length} logam · nilai terbesar di atas</span>}
             </div>
-            <DataTerisi query={stok}>
-              {(daftar) => {
-                const urut = [...daftar].sort((a, b) => b.nilai - a.nilai || b.kg - a.kg)
-                const maksNilai = Math.max(0, ...urut.map((b) => b.nilai))
-                return (
-                  // Blok pendek: daftar logam bisa di-scroll di dalam kotak, kepala & total tetap terlihat
-                  <div className="max-h-[340px] overflow-y-auto px-3.5" tabIndex={0} aria-label="Daftar stok per logam (bisa di-scroll)">
-                    <table className="w-full table-fixed border-collapse text-[14px] tabular-nums">
-                      <colgroup>
-                        <col className="w-[42%]" />
-                        <col className="w-[26%]" />
-                        <col className="w-[32%]" />
-                      </colgroup>
-                      <thead className="sticky top-0 z-[1] bg-putih">
-                        <tr className="text-[12px] font-bold text-teks-2">
-                          <th scope="col" className="py-2.5 text-left">
-                            Logam
-                          </th>
-                          <th scope="col" className="px-1 py-2.5 text-right">
-                            Stok
-                          </th>
-                          <th scope="col" className="py-2.5 text-right">
-                            Nilai
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {urut.length === 0 && (
-                          <tr className="border-t border-garis">
-                            <td colSpan={3} className="py-3 text-[14px] text-teks-2">
-                              Belum ada jenis logam.
-                            </td>
-                          </tr>
-                        )}
-                        {urut.map((b) => (
-                          <tr key={b.barangId} className="border-t border-garis">
-                            <th scope="row" className="py-2 pr-2 text-left font-bold">
-                              <span className="flex min-w-0 items-center gap-2">
-                                <TitikLogam warna={b.warna} />
-                                <span className="truncate">{b.nama}</span>
-                              </span>
-                              {maksNilai > 0 && (
-                                <span className="mt-1.5 block pl-5">
-                                  <BarMeter nilai={b.nilai} maks={maksNilai} warna={b.warna} />
-                                </span>
-                              )}
+            {/* Memuat / galat / sinyal putus butuh jarak dari tepi kartu; tabel sudah punya jaraknya sendiri. */}
+            <div className={stok.data === undefined ? 'px-3.5 pt-2 pb-3' : 'contents'}>
+              <DataTerisi query={stok}>
+                {(daftar) => {
+                  const urut = [...daftar].sort((a, b) => b.nilai - a.nilai || b.kg - a.kg)
+                  const maksNilai = Math.max(0, ...urut.map((b) => b.nilai))
+                  return (
+                    // Blok pendek: daftar logam bisa di-scroll di dalam kotak, kepala & total tetap terlihat
+                    <div className="max-h-[340px] overflow-y-auto px-3.5" tabIndex={0} aria-label="Daftar stok per logam (bisa di-scroll)">
+                      <table className="w-full table-fixed border-collapse text-[14px] tabular-nums">
+                        <colgroup>
+                          <col className="w-[42%]" />
+                          <col className="w-[26%]" />
+                          <col className="w-[32%]" />
+                        </colgroup>
+                        <thead className="sticky top-0 z-[1] bg-putih">
+                          <tr className="text-[12px] font-bold text-teks-2">
+                            <th scope="col" className="py-2.5 text-left">
+                              Logam
                             </th>
-                            <td className="px-1 py-2 text-right align-top whitespace-nowrap">{kg(b.kg)}</td>
-                            <td className="py-2 text-right align-top">{angka(b.nilai)}</td>
+                            <th scope="col" className="px-1 py-2.5 text-right">
+                              Stok
+                            </th>
+                            <th scope="col" className="py-2.5 text-right">
+                              Nilai
+                            </th>
                           </tr>
-                        ))}
-                      </tbody>
-                      <tfoot className="sticky bottom-0 bg-putih">
-                        <tr className="border-t-2 border-hitam font-extrabold">
-                          <th scope="row" className="py-2.5 text-left">
-                            Total
-                          </th>
-                          <td />
-                          <td className="py-2.5 text-right">{angka(urut.reduce((s, b) => s + b.nilai, 0))}</td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                )
-              }}
-            </DataTerisi>
+                        </thead>
+                        <tbody>
+                          {urut.length === 0 && (
+                            <tr className="border-t border-garis">
+                              <td colSpan={3} className="py-3 text-[14px] text-teks-2">
+                                Belum ada jenis logam.
+                              </td>
+                            </tr>
+                          )}
+                          {urut.map((b) => (
+                            <tr key={b.barangId} className="border-t border-garis">
+                              <th scope="row" className="py-2 pr-2 text-left font-bold">
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <TitikLogam warna={b.warna} />
+                                  <span className="truncate">{b.nama}</span>
+                                </span>
+                                {maksNilai > 0 && (
+                                  <span className="mt-1.5 block pl-5">
+                                    <BarMeter nilai={b.nilai} maks={maksNilai} warna={b.warna} />
+                                  </span>
+                                )}
+                              </th>
+                              <td className="px-1 py-2 text-right align-top whitespace-nowrap">{kg(b.kg)}</td>
+                              <td className="py-2 text-right align-top">{angka(b.nilai)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot className="sticky bottom-0 bg-putih">
+                          <tr className="border-t-2 border-hitam font-extrabold">
+                            <th scope="row" className="py-2.5 text-left">
+                              Total
+                            </th>
+                            <td />
+                            <td className="py-2.5 text-right">{angka(urut.reduce((s, b) => s + b.nilai, 0))}</td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  )
+                }}
+              </DataTerisi>
+            </div>
           </section>
 
           <RiwayatFoto bulan={bulan} />

@@ -1,5 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { buatClientId } from '../../lib/antrean'
 import { kompresFoto, pathFoto, pathKecil } from '../../lib/foto'
+import { simpanLewatAntrean } from '../../lib/kirimAntrean'
 import { supabase } from '../../lib/supabase'
 import { hariIniJakarta } from '../../lib/tanggal'
 import { KUNCI_PENYIMPANAN } from './penyimpanan'
@@ -83,30 +85,35 @@ export function useFotoTampil(foto: FotoStok[] | undefined) {
   return { foto: tampil, memuat: url.isPending && paths.length > 0, galat: url.error }
 }
 
+/** Hasil unggah: tersimpan di server, atau menunggu di antrean perangkat (sinyal putus). */
+export type HasilUnggahFoto = { antre: false; path: string; ukuran: number } | { antre: true; ukuran: number }
+
 /**
- * Ambil foto stok (staff): kompres di HP → unggah ke `foto-stok/<tanggal>/<uuid>.jpg`
+ * Ambil foto stok (staff): kompres di HP → unggah ke `foto-stok/<tanggal>/<client_id>.jpg`
  * (+ foto kecil) → catat di tabel `foto_stok`. Tanggal & pengunggah diisi server.
+ *
+ * Lewat antrean perangkat (RENCANA-TABLET 3.3): saat sinyal putus foto disimpan di perangkat dan
+ * diunggah otomatis saat sinyal kembali. Path dibuat dari client_id, jadi unggah ulang tidak dobel
+ * (lib/kirimAntrean.ts: kurirSupabase.unggahFoto). Folder tanggal = tanggal foto diambil.
  */
 export function useUnggahFoto() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ file, barangId }: { file: Blob; barangId: number | null }) => {
+    mutationFn: async ({ file, barangId, namaLogam }: { file: Blob; barangId: number | null; namaLogam?: string }): Promise<HasilUnggahFoto> => {
       const { besar, kecil } = await kompresFoto(file)
-      const path = pathFoto(hariIniJakarta(), crypto.randomUUID())
-      const st = supabase.storage.from(BUCKET)
-      const opsi = { contentType: 'image/jpeg', cacheControl: '31536000' }
-      const b = await st.upload(path, besar, opsi)
-      if (b.error) throw b.error
-      // Foto kecil hanya pelengkap: kalau gagal, grid memakai foto besar.
-      await st.upload(pathKecil(path), kecil, opsi)
-      const { error } = await supabase.from('foto_stok').insert({ path, barang_id: barangId })
-      if (error) {
-        await st.remove([path, pathKecil(path)])
-        throw error
-      }
-      return { path, ukuran: besar.size }
+      const client_id = buatClientId()
+      const path = pathFoto(hariIniJakarta(), client_id)
+      const r = await simpanLewatAntrean({
+        client_id,
+        jenis: 'foto',
+        payload: { path, barang_id: barangId, besar, kecil },
+        tampil: { logam: namaLogam ?? 'Tanpa logam', berat: 0, total: 0 },
+      })
+      return r.antre ? { antre: true, ukuran: besar.size } : { antre: false, path, ukuran: besar.size }
     },
-    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: KUNCI }), qc.invalidateQueries({ queryKey: KUNCI_PENYIMPANAN })]),
+    // Masuk antrean = server belum berubah; disegarkan oleh pengirim saat terkirim.
+    onSettled: (r) =>
+      r?.antre ? undefined : Promise.all([qc.invalidateQueries({ queryKey: KUNCI }), qc.invalidateQueries({ queryKey: KUNCI_PENYIMPANAN })]),
   })
 }
 

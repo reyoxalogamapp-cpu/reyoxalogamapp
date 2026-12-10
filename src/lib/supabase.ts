@@ -49,15 +49,21 @@ export const fetchDenganSinyal: typeof fetch = async (input, init) => {
   }
 }
 
+// Nilai pengganti hanya agar tampilan tetap bisa dibuka sebelum .env diisi.
+const alamat = supabaseSiap ? url : 'http://localhost:54321'
+
+/** Kunci sesi login di localStorage (sama dengan bawaan supabase-js, jadi sesi lama tetap berlaku). */
+export const KUNCI_SESI = `sb-${new URL(alamat).hostname.split('.')[0]}-auth-token`
+
 export const supabase = createClient<Database>(
-  // Nilai pengganti hanya agar tampilan tetap bisa dibuka sebelum .env diisi.
-  supabaseSiap ? url : 'http://localhost:54321',
+  alamat,
   supabaseSiap ? kunci : 'belum-diisi',
   {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,
+      storageKey: KUNCI_SESI,
     },
     global: { fetch: fetchDenganSinyal },
   },

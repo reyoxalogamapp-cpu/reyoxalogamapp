@@ -4,11 +4,12 @@ import { useAkunSaya } from '../hooks/queries/akun'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import { AkunContext } from '../hooks/usePeran'
 import { useSesi } from '../hooks/useSesi'
-import { keluar } from '../lib/auth'
+import { cobaKeluar } from '../lib/auth'
 import { galatDariUrl } from '../lib/pesanAuth'
 import BelumTerdaftar from '../pages/BelumTerdaftar'
 import { LayarMemuat } from './LayarMemuat'
 import { LayarPublik } from './LayarPublik'
+import { Pesan } from './Pesan'
 import { Tombol } from './Tombol'
 
 /**
@@ -24,6 +25,8 @@ export function WajibMasuk() {
   // Dimuat sekali di depan supaya logo usaha di shell tidak berkedip dari logo bawaan.
   // Galat tidak menghalangi aplikasi (logo bawaan dipakai).
   const pengaturan = usePengaturan(!!akun.data)
+  // Sinyal putus dan belum ada data di perangkat: TanStack menunggu sinyal (fetchStatus 'paused').
+  const akunTertahan = akun.isPending && akun.fetchStatus === 'paused'
 
   if (sesi.status === 'memuat') return <LayarMemuat />
 
@@ -41,10 +44,11 @@ export function WajibMasuk() {
   if (sesi.pemulihan) return <Navigate to="/atur-password" replace />
 
   if (!email) return <BelumTerdaftar email={null} />
+  // Data akun dari cache perangkat tetap dipakai walau pemeriksaan ulang gagal (sinyal putus).
+  if (akunTertahan || (akun.isError && akun.data === undefined)) return <GagalMemeriksaAkun ulangi={() => akun.refetch()} />
   if (akun.isPending) return <LayarMemuat />
-  if (akun.isError) return <GagalMemeriksaAkun ulangi={() => akun.refetch()} />
   if (!akun.data) return <BelumTerdaftar email={email} />
-  if (pengaturan.isPending) return <LayarMemuat />
+  if (pengaturan.isPending && pengaturan.fetchStatus !== 'paused') return <LayarMemuat />
 
   return (
     <AkunContext value={akun.data}>
@@ -56,6 +60,7 @@ export function WajibMasuk() {
 /** Internet putus saat memeriksa akun: jangan sampai dianggap "belum terdaftar". */
 function GagalMemeriksaAkun({ ulangi }: { ulangi: () => void }) {
   const [sedang, setSedang] = useState(false)
+  const [tolak, setTolak] = useState<string | null>(null)
   return (
     <LayarPublik>
       <p className="m-0 text-[16px] font-extrabold text-teks">Tidak bisa memeriksa akun</p>
@@ -67,11 +72,13 @@ function GagalMemeriksaAkun({ ulangi }: { ulangi: () => void }) {
           disabled={sedang}
           onClick={async () => {
             setSedang(true)
-            await keluar()
+            setTolak(await cobaKeluar())
+            setSedang(false)
           }}
         >
           Keluar
         </Tombol>
+        {tolak && <Pesan varian="galat">{tolak} Tunggu sampai sinyal kembali.</Pesan>}
       </div>
     </LayarPublik>
   )

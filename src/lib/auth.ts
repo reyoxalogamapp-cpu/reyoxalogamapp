@@ -1,5 +1,8 @@
+import { antrean } from './antrean'
+import { hapusCachePerangkat } from './cachePerangkat'
 import { pesanGalatAuth } from './pesanAuth'
 import { queryClient } from './queryClient'
+import { pesanTolakKeluar } from './statusAntrean'
 import { supabase } from './supabase'
 
 /**
@@ -45,4 +48,22 @@ export async function simpanPasswordBaru(password: string): Promise<string | nul
 export async function keluar(): Promise<void> {
   await supabase.auth.signOut({ scope: 'local' })
   queryClient.clear()
+  await hapusCachePerangkat()
+}
+
+/**
+ * Keluar, kecuali antrean perangkat belum kosong (RENCANA-TABLET 3.4): nota yang belum terkirim
+ * akan terkirim atas nama akun yang masuk berikutnya. Mengembalikan pesan penolakan, atau null.
+ */
+export async function cobaKeluar(): Promise<string | null> {
+  let sisa: Awaited<ReturnType<typeof antrean.daftar>> = []
+  try {
+    sisa = await antrean.daftar()
+  } catch {
+    // Penyimpanan perangkat tidak bisa dibaca: jangan mengunci tombol Keluar.
+  }
+  const tolak = pesanTolakKeluar(sisa)
+  if (tolak) return tolak
+  await keluar()
+  return null
 }

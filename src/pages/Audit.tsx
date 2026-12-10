@@ -16,7 +16,7 @@ import { GalatStokBerubah, useSimpanAudit, useUntungLangsung } from '../hooks/qu
 import { useBarang, type Barang } from '../hooks/queries/barang'
 import { usePeran } from '../hooks/usePeran'
 import { angka, angkaBertanda, angkaKg, angkaKgBertanda, rupiah, rupiahBertanda } from '../lib/format'
-import { pesanGalatData, pesanGalatMuat } from '../lib/galatData'
+import { PESAN_TERTAHAN, pesanGalatData, pesanGalatMuat } from '../lib/galatData'
 import { ringkasAudit } from '../lib/hitung'
 import { bulanIni, namaBulan, namaBulanSaja, tanggalHariBulan, tanggalPanjang, tanggalPendek } from '../lib/tanggal'
 
@@ -320,7 +320,7 @@ function UntungLangsung() {
 
       {q.isPending ? (
         <p role="status" className="m-0 py-1 text-[14px] text-teks-2">
-          Memuat…
+          {q.fetchStatus === 'paused' ? PESAN_TERTAHAN : 'Memuat…'}
         </p>
       ) : q.isError ? (
         <div className="flex flex-col gap-2">

@@ -10,8 +10,11 @@
  * - Sesi habis → `refreshSession()` sekali lalu coba lagi.
  * - Kiriman ulang selalu membawa client_id yang sama, jadi server mengembalikan nota lama
  *   (`sudah_ada: true`) dan tidak pernah membuat dobel.
+ * - Foto stok: path dibuat dari client_id. Unggah ulang berkas yang sudah ada dan catatan
+ *   foto_stok yang sudah ada (path unik) dianggap berhasil, jadi tidak pernah dobel.
  */
-import { antrean as antreanAplikasi, type Antrean, type ItemAntrean, type ItemBaru } from './antrean'
+import { antrean as antreanAplikasi, type Antrean, type ItemAntrean, type ItemBaru, type JenisAntrean } from './antrean'
+import { pathKecil, pesanGalatFoto } from './foto'
 import { pesanGalatData } from './galatData'
 import { PESAN_KONEKSI } from './pesanAuth'
 import { queryClient } from './queryClient'
@@ -26,6 +29,8 @@ export interface GalatRpc {
   code?: string
   details?: string | null
   hint?: string | null
+  /** Galat Storage (foto), mis. '409', '413' */
+  statusCode?: string
 }
 export interface JawabanRpc {
   data: unknown
@@ -66,11 +71,14 @@ export const BATAS_SEGERA_MS = 60_000
 /** Batas waktu satu kiriman. Lewat dari ini dianggap sinyal putus (aman: kiriman ulang tidak dobel). */
 export const BATAS_WAKTU_MS = 15_000
 const BATAS_WAKTU_PING_MS = 5_000
+/** Batas waktu unggah satu berkas foto (≤ 400 KB) di sinyal lemah */
+export const BATAS_WAKTU_FOTO_MS = 45_000
 
 /** Kunci cache yang disegarkan setelah terkirim (sama seperti useSimpanNota / useSimpanAudit). */
-export const KUNCI_SEGAR: Record<'nota' | 'audit', string[]> = {
+export const KUNCI_SEGAR: Record<JenisAntrean, string[]> = {
   nota: ['barang', 'ada-transaksi', 'customer', 'customer-terakhir', 'nota', 'ringkasan', 'buku', 'sisa', 'saldo'],
   audit: ['barang', 'ada-transaksi', 'audit', 'ringkasan', 'buku'],
+  foto: ['foto', 'penyimpanan'],
 }
 
 /**
@@ -95,8 +103,44 @@ export function isiKirim(item: ItemAntrean, sekarang: number): Record<string, un
 /** Jalur ke server. Diganti tiruan di tes. */
 export interface Kurir {
   rpc(nama: 'simpan_nota' | 'simpan_audit', p: Record<string, unknown>): Promise<JawabanRpc>
+  /** Unggah foto stok (payload: path, barang_id, besar, kecil) lalu catat di foto_stok */
+  unggahFoto(p: Record<string, unknown>): Promise<JawabanRpc>
   ping(): Promise<boolean>
   segarkanSesi(): Promise<boolean>
+}
+
+/** Galat dari Supabase Storage (StorageApiError / StorageUnknownError) */
+interface GalatStorage {
+  message?: string
+  status?: number
+  statusCode?: string
+}
+
+/** Berkas dengan path itu sudah ada (unggahan sebelumnya sampai, jawabannya hilang). */
+export function sudahAdaDiStorage(e: GalatStorage): boolean {
+  return e.status === 409 || e.statusCode === '409' || /already exists|duplicate/i.test(e.message ?? '')
+}
+
+/** Galat Storage → bentuk jawaban RPC. Tanpa status HTTP = tidak sampai ke server. */
+export function jawabanStorage(e: GalatStorage): JawabanRpc {
+  return {
+    data: null,
+    error: { message: e.message ?? 'Galat penyimpanan foto', code: '', statusCode: e.statusCode },
+    status: typeof e.status === 'number' ? e.status : 0,
+  }
+}
+
+/** Janji yang dibatasi waktunya; lewat batas = galat jaringan (unggah ulang aman, path sama). */
+async function denganBatas<T>(janji: Promise<T>, ms: number): Promise<T | { data: null; error: GalatStorage }> {
+  let t: ReturnType<typeof setTimeout> | undefined
+  const habis = new Promise<{ data: null; error: GalatStorage }>((ok) => {
+    t = setTimeout(() => ok({ data: null, error: { message: 'TimeoutError: batas waktu unggah habis' } }), ms)
+  })
+  try {
+    return await Promise.race([janji, habis])
+  } finally {
+    clearTimeout(t)
+  }
 }
 
 export function batasWaktu(ms: number): AbortSignal {
@@ -114,6 +158,28 @@ export const kurirSupabase: Kurir = {
         ? await supabase.rpc('simpan_nota', args).abortSignal(batasWaktu(BATAS_WAKTU_MS))
         : await supabase.rpc('simpan_audit', args).abortSignal(batasWaktu(BATAS_WAKTU_MS))
     return { data: r.data, error: r.error, status: r.status }
+  },
+  async unggahFoto(p) {
+    const path = String(p.path)
+    const st = supabase.storage.from('foto-stok')
+    const opsi = { contentType: 'image/jpeg', cacheControl: '31536000' }
+    const b = await denganBatas(st.upload(path, p.besar as Blob, opsi), BATAS_WAKTU_FOTO_MS)
+    if (b.error && !sudahAdaDiStorage(b.error)) return jawabanStorage(b.error)
+    if (p.kecil instanceof Blob) {
+      // Foto kecil hanya pelengkap (grid memakai foto besar bila tidak ada); hanya sinyal putus yang diulang.
+      const k = await denganBatas(st.upload(pathKecil(path), p.kecil, opsi), BATAS_WAKTU_FOTO_MS)
+      if (k.error && !sudahAdaDiStorage(k.error) && typeof k.error.status !== 'number') return jawabanStorage(k.error)
+    }
+    const barang_id = typeof p.barang_id === 'number' ? p.barang_id : null
+    const r = await supabase.from('foto_stok').insert({ path, barang_id }).abortSignal(batasWaktu(BATAS_WAKTU_MS))
+    // 23505 = catatan dengan path ini sudah ada (kiriman sebelumnya sampai): berhasil.
+    if (r.error && r.error.code !== '23505') {
+      const j: JawabanRpc = { data: null, error: r.error, status: r.status }
+      // Ditolak database: berkas yang sudah terunggah dibuang lagi (seperti unggah biasa).
+      if (golongkanGalat(r.error, r.status) === 'ditolak') await st.remove([path, pathKecil(path)]).catch(() => undefined)
+      return j
+    }
+    return { data: { path }, error: null, status: 201 }
   },
   async ping() {
     try {
@@ -140,7 +206,7 @@ async function kirimSatu(item: ItemAntrean, kurir: Kurir, sekarang: number): Pro
   const kirim = async (): Promise<HasilKirim> => {
     let j: JawabanRpc
     try {
-      j = await kurir.rpc(nama, isiKirim(item, sekarang))
+      j = item.jenis === 'foto' ? await kurir.unggahFoto(item.payload) : await kurir.rpc(nama, isiKirim(item, sekarang))
     } catch (e) {
       j = { data: null, error: { message: e instanceof Error ? `${e.name}: ${e.message}` : String(e) }, status: 0 }
     }
@@ -183,11 +249,11 @@ async function denganKunci<T>(lewatiBilaSibuk: boolean, f: () => Promise<T>): Pr
 }
 
 /** Pesan untuk pengguna dari galat kiriman. */
-export function pesanKiriman(galat: GalatRpc, golongan: Golongan): string {
+export function pesanKiriman(galat: GalatRpc, golongan: Golongan, jenis: JenisAntrean = 'nota'): string {
   if (golongan === 'jaringan') return PESAN_KONEKSI
-  if (golongan === 'sesi') return 'Sesi masuk berakhir. Masuk lagi supaya nota terkirim.'
+  if (golongan === 'sesi') return `Sesi masuk berakhir. Masuk lagi supaya ${jenis} terkirim.`
   if (golongan === 'server' || golongan === 'bentrok') return 'Server sedang sibuk. Dicoba lagi otomatis.'
-  return pesanGalatData(galat)
+  return jenis === 'foto' ? pesanGalatFoto(galat) : pesanGalatData(galat)
 }
 
 /**
@@ -200,7 +266,7 @@ export async function jalankanAntrean(a: Antrean, kurir: Kurir, opsi: OpsiJalan 
   await denganKunci(opsi.lewatiBilaSibuk ?? false, async () => {
     for (const item of await a.daftar()) {
       // 'mengirim' di sini pasti sisa kiriman yang terputus (aplikasi ditutup): kunci sedang kita pegang.
-      if (item.status === 'perlu_dicek' || item.jenis === 'foto') continue
+      if (item.status === 'perlu_dicek') continue
       const kini = jam()
       if (!opsi.paksa && (item.coba_lagi_pada ?? 0) > kini) break
       await a.ubah(item.client_id, { status: 'mengirim' })
@@ -219,7 +285,7 @@ export async function jalankanAntrean(a: Antrean, kurir: Kurir, opsi: OpsiJalan 
         await a.ubah(item.client_id, {
           status: 'perlu_dicek',
           percobaan,
-          pesan_error: pesanKiriman(galat, r.golongan),
+          pesan_error: pesanKiriman(galat, r.golongan, item.jenis),
           coba_lagi_pada: undefined,
         })
         hasil.set(item.client_id, { status: 'ditolak', galat })
@@ -228,7 +294,7 @@ export async function jalankanAntrean(a: Antrean, kurir: Kurir, opsi: OpsiJalan 
       await a.ubah(item.client_id, {
         status: 'menunggu',
         percobaan,
-        pesan_error: pesanKiriman(galat, r.golongan),
+        pesan_error: pesanKiriman(galat, r.golongan, item.jenis),
         coba_lagi_pada: kini + jedaSetelah(percobaan),
       })
       if (r.golongan === 'jaringan') aturSinyal('offline')
@@ -241,8 +307,7 @@ export async function jalankanAntrean(a: Antrean, kurir: Kurir, opsi: OpsiJalan 
 
 /** Segarkan cache halaman setelah item terkirim. */
 export function segarkanSetelahKirim(item: ItemAntrean) {
-  const kunci = item.jenis === 'audit' ? KUNCI_SEGAR.audit : KUNCI_SEGAR.nota
-  return Promise.all(kunci.map((k) => queryClient.invalidateQueries({ queryKey: [k] })))
+  return Promise.all(KUNCI_SEGAR[item.jenis].map((k) => queryClient.invalidateQueries({ queryKey: [k] })))
 }
 
 export type HasilSimpan = { antre: false; data: unknown } | { antre: true; client_id: string }
@@ -300,7 +365,7 @@ export async function hapusDraft(id: string, a: Antrean = antreanAplikasi): Prom
 
 /** Ada item yang masih bisa dikirim otomatis (bukan 'perlu_dicek')? */
 async function adaYangMenunggu(a: Antrean): Promise<boolean> {
-  return (await a.daftar()).some((i) => i.status !== 'perlu_dicek' && i.jenis !== 'foto')
+  return (await a.daftar()).some((i) => i.status !== 'perlu_dicek')
 }
 
 /** Selang pemeriksaan selama antrean tidak kosong. */
@@ -333,7 +398,7 @@ export function mulaiPengirim(a: Antrean = antreanAplikasi, kurir: Kurir = kurir
       timer = setTimeout(() => void putaran(false), SELANG_MS)
       return
     }
-    const tunggu = (await a.daftar()).filter((i) => i.status !== 'perlu_dicek' && i.jenis !== 'foto')
+    const tunggu = (await a.daftar()).filter((i) => i.status !== 'perlu_dicek')
     if (berhenti || berjalan || tunggu.length === 0) return
     const berikut = Math.min(...tunggu.map((i) => i.coba_lagi_pada ?? 0))
     timer = setTimeout(() => void putaran(false), Math.min(Math.max(berikut - Date.now(), 1_000), SELANG_MS))
