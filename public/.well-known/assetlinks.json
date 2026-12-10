@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.reyoxalogam.app",
+      "sha256_cert_fingerprints": [
+        "6F:0F:88:69:A4:8A:6C:A0:68:CB:E0:51:ED:A6:D1:55:DE:F9:67:5E:D3:55:05:7A:3C:26:3A:1F:7E:E0:D4:A9"
+      ]
+    }
+  }
+]
