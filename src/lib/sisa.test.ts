@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { bayarTunai, belumLunas, cekPelunasan, dpCetak, kelompokkanSisa, sisiSisa, type BarisSisa } from './sisa'
+import {
+  bayarTunai,
+  belumLunas,
+  cekPelunasan,
+  dpCetak,
+  HARI_LAMA,
+  kelompokkanSisa,
+  sisiSisa,
+  sudahLama,
+  teksUmur,
+  umurHari,
+  type BarisSisa,
+} from './sisa'
 
 const nota = (isi: Partial<Parameters<typeof sisiSisa>[0]>) => ({
   jenis: 'jual',
@@ -127,5 +139,54 @@ describe('kelompokkanSisa', () => {
     const r = kelompokkanSisa(baris, 'penjual')
     expect(r).toMatchObject({ total: 964000, jumlahNota: 1 })
     expect(r.customer[0].nama).toBe('Pak Slamet')
+  })
+})
+
+describe('pengingat umur belum lunas', () => {
+  // 15 Des 2026 jam 10.00 WIB
+  const sekarang = new Date('2026-12-15T03:00:00Z')
+  it('umur dihitung per hari kalender Jakarta, bukan per 24 jam', () => {
+    expect(umurHari('2026-12-15T01:00:00Z', sekarang)).toBe(0) // hari ini 08.00 WIB
+    expect(umurHari('2026-12-14T17:30:00Z', sekarang)).toBe(0) // 15 Des 00.30 WIB
+    expect(umurHari('2026-12-14T16:59:00Z', sekarang)).toBe(1) // 14 Des 23.59 WIB
+    expect(umurHari('2026-12-07T03:00:00Z', sekarang)).toBe(8)
+    expect(umurHari('2026-11-15T03:00:00Z', sekarang)).toBe(30)
+  })
+  it('tidak pernah minus (jam perangkat terlambat)', () => {
+    expect(umurHari('2026-12-16T03:00:00Z', sekarang)).toBe(0)
+  })
+  it(`merah bila lebih dari ${HARI_LAMA} hari`, () => {
+    expect(sudahLama(HARI_LAMA)).toBe(false)
+    expect(sudahLama(HARI_LAMA + 1)).toBe(true)
+  })
+  it('teks umur', () => {
+    expect(teksUmur(0)).toBe('hari ini')
+    expect(teksUmur(1)).toBe('1 hari')
+    expect(teksUmur(12)).toBe('12 hari')
+  })
+  it('kelompokkanSisa menghitung nota yang sudah lama per pihak', () => {
+    const b = (nota_id: number, tanggal: string, pihak: BarisSisa['pihak'] = 'pembeli', sisa = 100000): BarisSisa => ({
+      nota_id,
+      nomor: `N-${nota_id}`,
+      jenis: pihak === 'pembeli' ? 'jual' : 'beli',
+      tanggal,
+      pihak,
+      customer_id: 1,
+      customer_nama: 'Pabrik C',
+      tagihan: 500000,
+      potong_saldo: 0,
+      dp: 100000,
+      dilunasi: 0,
+      sisa,
+    })
+    const baris = [
+      b(1, '2026-12-14T03:00:00Z'), // 1 hari
+      b(2, '2026-12-08T03:00:00Z'), // 7 hari: belum merah
+      b(3, '2026-12-07T03:00:00Z'), // 8 hari: merah
+      b(4, '2026-11-01T03:00:00Z', 'pembeli', 0), // sudah lunas: dilewati
+      b(5, '2026-11-01T03:00:00Z', 'penjual'), // merah, pihak lain
+    ]
+    expect(kelompokkanSisa(baris, 'pembeli', sekarang)).toMatchObject({ jumlahNota: 3, lama: 1 })
+    expect(kelompokkanSisa(baris, 'penjual', sekarang)).toMatchObject({ jumlahNota: 1, lama: 1 })
   })
 })

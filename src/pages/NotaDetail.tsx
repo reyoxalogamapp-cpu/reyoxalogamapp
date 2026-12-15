@@ -13,6 +13,7 @@ import { KertasA4 } from '../components/KertasA4'
 import { PageHeader } from '../components/PageHeader'
 import { Pesan, usePesan } from '../components/Pesan'
 import { SegmentedTabs } from '../components/SegmentedTabs'
+import { TandaBelumLunas } from '../components/TandaBelumLunas'
 import { Tombol, kelasTombol } from '../components/Tombol'
 import { useBatalNota, useNota } from '../hooks/queries/nota'
 import { usePengaturan } from '../hooks/queries/pengaturan'
@@ -267,7 +268,7 @@ function InfoNota({ n, pencatat, owner }: { n: Nota; pencatat: string; owner: bo
         </div>
         <span className="flex flex-wrap gap-1">
           {n.status === 'batal' ? <Badge varian="merah">Dibatalkan</Badge> : <Badge varian="hijau">Tersimpan</Badge>}
-          {belumLunas && <Badge varian="emas">Belum lunas</Badge>}
+          {belumLunas && <TandaBelumLunas tanggal={n.tanggal} />}
         </span>
       </div>
       <dl className="m-0 grid grid-cols-[fit-content(55%)_1fr] gap-x-4 gap-y-1.5 text-[14px]">

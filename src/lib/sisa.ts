@@ -8,8 +8,36 @@
  * Nota yang dibatalkan tidak punya sisa.
  * Aturannya sama dengan view `sisi_nota`/`sisa_nota` dan `simpan_pelunasan` di database.
  */
+import { hariIniJakarta } from './tanggal'
 
 export type PihakSisa = 'pembeli' | 'penjual'
+
+/** Judul hutang & piutang per pihak (Beranda & halaman /sisa) */
+export const JUDUL_PIHAK: Record<PihakSisa, string> = {
+  pembeli: 'Pembeli belum bayar',
+  penjual: 'Hutang ke penjual',
+}
+
+// ------------------------------------------------------------- pengingat umur
+
+/** Nota yang belum lunas LEBIH dari sekian hari sejak tanggal nota ditandai merah. */
+export const HARI_LAMA = 7
+
+/** Hari kalender Jakarta sejak waktu nota: hari ini = 0, kemarin = 1. Tidak pernah minus. */
+export function umurHari(waktu: string | Date, sekarang: Date = new Date()): number {
+  const hari = (d: Date) => Date.parse(`${hariIniJakarta(d)}T00:00:00Z`) / 86_400_000
+  return Math.max(0, Math.round(hari(sekarang) - hari(new Date(waktu))))
+}
+
+/** Sudah lebih dari HARI_LAMA hari sejak nota */
+export function sudahLama(hari: number): boolean {
+  return hari > HARI_LAMA
+}
+
+/** "hari ini" / "12 hari" */
+export function teksUmur(hari: number): string {
+  return hari <= 0 ? 'hari ini' : `${hari} hari`
+}
 
 export interface SisiSisa {
   pihak: PihakSisa
@@ -120,6 +148,8 @@ export interface SisaCustomer {
 export interface RingkasanSisa {
   total: number
   jumlahNota: number
+  /** Jumlah nota yang belum lunas lebih dari HARI_LAMA hari */
+  lama: number
   customer: SisaCustomer[]
 }
 
@@ -127,10 +157,11 @@ export interface RingkasanSisa {
  * Sisa satu pihak dikelompokkan per customer: sisa terbesar di atas,
  * nota di dalamnya dari yang terlama. Baris yang sudah lunas (sisa ≤ 0) dilewati.
  */
-export function kelompokkanSisa(baris: BarisSisa[], pihak: PihakSisa): RingkasanSisa {
+export function kelompokkanSisa(baris: BarisSisa[], pihak: PihakSisa, sekarang: Date = new Date()): RingkasanSisa {
   const peta = new Map<string, SisaCustomer>()
   let total = 0
   let jumlahNota = 0
+  let lama = 0
   for (const b of baris) {
     if (b.pihak !== pihak || b.sisa <= 0) continue
     const kunci = String(b.customer_id ?? b.customer_nama ?? '')
@@ -143,9 +174,10 @@ export function kelompokkanSisa(baris: BarisSisa[], pihak: PihakSisa): Ringkasan
     c.nota.push(b)
     total += b.sisa
     jumlahNota += 1
+    if (sudahLama(umurHari(b.tanggal, sekarang))) lama += 1
   }
   const customer = [...peta.values()]
   for (const c of customer) c.nota.sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.nota_id - b.nota_id)
   customer.sort((a, b) => b.total - a.total || a.nama.localeCompare(b.nama, 'id'))
-  return { total, jumlahNota, customer }
+  return { total, jumlahNota, lama, customer }
 }

@@ -18,6 +18,7 @@ import type { JenisNota } from '../lib/hitung'
 import { tanggalJamPendek } from '../lib/tanggal'
 import { NAMA_JENIS, namaCustomer, namaLogam, type NotaRingkas } from '../lib/notaRingkas'
 import { belumLunas } from '../lib/sisa'
+import { TandaBelumLunas } from '../components/TandaBelumLunas'
 
 const CHIP: { nilai: JenisNota | null; teks: string }[] = [
   { nilai: null, teks: 'Semua' },
@@ -178,7 +179,7 @@ export default function DaftarNota() {
                         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                           <strong className="text-[16px] font-extrabold">{n.nomor}</strong>
                           <span className="text-[12px] font-semibold text-teks-2">{NAMA_JENIS[n.jenis as JenisNota]}</span>
-                          {belumLunas(n, n.pelunasan) && <Badge varian="emas">Belum lunas</Badge>}
+                          {belumLunas(n, n.pelunasan) && <TandaBelumLunas tanggal={n.tanggal} />}
                           {batal && <Badge varian="merah">Dibatalkan</Badge>}
                         </span>
                         <strong className={`shrink-0 text-[16px] font-extrabold tabular-nums ${batal ? 'text-teks-2 line-through' : ''}`}>
@@ -243,7 +244,7 @@ export default function DaftarNota() {
                         <td className="px-3 py-2.5">
                           <span className="flex flex-wrap gap-1">
                             {batal ? <Badge varian="merah">Dibatalkan</Badge> : <Badge varian="hijau">Aktif</Badge>}
-                            {belumLunas(n, n.pelunasan) && <Badge varian="emas">Belum lunas</Badge>}
+                            {belumLunas(n, n.pelunasan) && <TandaBelumLunas tanggal={n.tanggal} />}
                           </span>
                         </td>
                       </tr>

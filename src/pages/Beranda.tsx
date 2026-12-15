@@ -19,7 +19,8 @@ import { bagiAntrean, teksJumlah } from '../lib/statusAntrean'
 import { angka, angkaBertanda, kg, rupiah } from '../lib/format'
 import type { JenisNota } from '../lib/hitung'
 import { NAMA_JENIS, namaCustomer, namaLogam } from '../lib/notaRingkas'
-import { belumLunas, kelompokkanSisa } from '../lib/sisa'
+import { belumLunas, HARI_LAMA, JUDUL_PIHAK, kelompokkanSisa } from '../lib/sisa'
+import { TandaBelumLunas } from '../components/TandaBelumLunas'
 import { tanggalPanjang, tanggalPendek } from '../lib/tanggal'
 
 /**
@@ -118,7 +119,7 @@ export default function Beranda() {
         </div>
 
         <KartuBelumTerkirim />
-        <KartuBelumLunas />
+        <KartuHutangPiutang />
         <KartuSaldo />
 
         <div className="grid grid-cols-1 items-start gap-3.5 tablet:grid-cols-2 tablet:gap-4 desktop:gap-6">
@@ -201,12 +202,12 @@ export default function Beranda() {
                             className="flex min-h-11 items-center justify-between gap-2.5 py-2.5 text-teks no-underline hover:bg-latar"
                           >
                             <span className="flex min-w-0 flex-col">
-                              <span className="flex min-w-0 items-center gap-2">
+                              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                                 <span className="truncate font-bold">
                                   {n.nomor} · {namaCustomer(n)}
                                 </span>
                                 {batal && <Badge varian="merah">Dibatalkan</Badge>}
-                                {belumLunas(n, n.pelunasan) && <Badge varian="emas">Belum lunas</Badge>}
+                                {belumLunas(n, n.pelunasan) && <TandaBelumLunas tanggal={n.tanggal} />}
                               </span>
                               <span className="truncate text-[12px] text-teks-2 tabular-nums">
                                 {NAMA_JENIS[n.jenis as JenisNota]} · {namaLogam(n)} · {kg(n.total_berat)}
@@ -301,35 +302,54 @@ function KartuSaldo() {
   )
 }
 
-/** Sisa DP yang belum dibayar (0012). Hanya tampil bila ada; ketuk → /sisa. */
-function KartuBelumLunas() {
+/**
+ * Hutang & piutang = sisa DP yang belum dibayar (0012). Selalu tampil supaya mudah ditemukan;
+ * nota yang belum lunas lebih dari HARI_LAMA hari dihitung dengan tanda merah. Ketuk → /sisa.
+ */
+function KartuHutangPiutang() {
   const sisa = useSisaBelumLunas()
-  if (!sisa.data || sisa.data.length === 0) return null
-  const kolom = [
-    { label: 'Pembeli belum bayar', r: kelompokkanSisa(sisa.data, 'pembeli') },
-    { label: 'Belum dibayar ke penjual', r: kelompokkanSisa(sisa.data, 'penjual') },
-  ]
+  if (!sisa.data) return null
+  const kolom = (['pembeli', 'penjual'] as const).map((p) => ({ label: JUDUL_PIHAK[p], r: kelompokkanSisa(sisa.data, p) }))
+  const kosong = kolom.every((k) => k.r.jumlahNota === 0)
+  const lama = kolom.reduce((s, k) => s + k.r.lama, 0)
   return (
     <Link
       to="/sisa"
-      className="flex flex-col gap-2 rounded-kartu border border-krem-garis bg-krem px-4 py-3 text-teks no-underline shadow-tipis hover:border-emas"
+      className={`flex flex-col gap-2 rounded-kartu border px-4 py-3 text-teks no-underline shadow-tipis hover:border-emas ${
+        kosong ? 'border-garis bg-putih' : 'border-krem-garis bg-krem'
+      }`}
     >
       <span className="flex items-center justify-between gap-2">
-        <span className="text-[15px] font-extrabold text-emas-gelap">Belum lunas (sisa DP)</span>
-        <span className="flex items-center gap-1 text-[13px] font-bold text-emas-gelap underline underline-offset-4">
+        <span className={`text-[15px] font-extrabold ${kosong ? '' : 'text-emas-gelap'}`}>Hutang &amp; piutang</span>
+        <span
+          className={`flex items-center gap-1 text-[13px] font-bold underline underline-offset-4 ${kosong ? 'text-emas-tua' : 'text-emas-gelap'}`}
+        >
           Rincian
           <Ikon nama="lanjut" ukuran={16} tebal={2} />
         </span>
       </span>
-      <span className="grid grid-cols-2 gap-3">
-        {kolom.map((k) => (
-          <span key={k.label} className="flex min-w-0 flex-col">
-            <span className="text-[12px] text-teks-2">{k.label}</span>
-            <span className="truncate text-[17px] font-extrabold tabular-nums">{rupiah(k.r.total)}</span>
-            <span className="text-[12px] text-teks-2">{k.r.jumlahNota} nota</span>
+      {kosong ? (
+        <span className="text-[13px] text-teks-2">Semua nota sudah lunas. Nota ber-DP yang masih ada sisanya akan muncul di sini.</span>
+      ) : (
+        <>
+          <span className="grid grid-cols-2 gap-3">
+            {kolom.map((k) => (
+              <span key={k.label} className="flex min-w-0 flex-col">
+                <span className="text-[12px] text-teks-2">{k.label}</span>
+                <span className="truncate text-[17px] font-extrabold tabular-nums">{rupiah(k.r.total)}</span>
+                <span className="text-[12px] text-teks-2">{k.r.jumlahNota} nota</span>
+              </span>
+            ))}
           </span>
-        ))}
-      </span>
+          {lama > 0 && (
+            <span className="flex">
+              <Badge varian="merah">
+                {lama} nota lewat {HARI_LAMA} hari
+              </Badge>
+            </span>
+          )}
+        </>
+      )}
     </Link>
   )
 }
