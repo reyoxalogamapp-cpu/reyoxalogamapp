@@ -122,10 +122,15 @@ export function keteranganMutasi(m: MutasiMentah): string {
       return 'Audit stok'
     case 'batal_nota':
       return m.keterangan ?? `Batal ${m.nota?.nomor ?? 'nota'}`
+    case 'ubah_nota':
+      // 0016: isi lama nota yang diubah ditarik dulu ("Ubah NB-0004 (isi lama)")
+      return m.keterangan ?? `Ubah ${m.nota?.nomor ?? 'nota'} (isi lama)`
     default: {
       const pihak = m.sumber === 'nota_beli' ? m.nota?.penjual?.nama : m.nota?.pembeli?.nama
       const teks = [m.nota?.nomor ?? 'Nota', pihak].filter(Boolean).join(' · ')
-      return m.nota?.status === 'batal' ? `${teks} (dibatalkan)` : teks
+      // 0016: baris isi baru setelah nota diubah diberi keterangan "isi baru"
+      const ket = m.keterangan ? ` (${m.keterangan})` : ''
+      return m.nota?.status === 'batal' ? `${teks}${ket} (dibatalkan)` : `${teks}${ket}`
     }
   }
 }

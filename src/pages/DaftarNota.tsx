@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AntreanNota } from '../components/AntreanNota'
-import { Badge } from '../components/Badge'
 import { EmptyState } from '../components/EmptyState'
 import { Ikon } from '../components/Ikon'
 import { Isian } from '../components/Isian'
@@ -15,10 +14,10 @@ import { usePeran } from '../hooks/usePeran'
 import { angkaKg, rupiah } from '../lib/format'
 import { PESAN_TERTAHAN, pesanGalatMuat } from '../lib/galatData'
 import type { JenisNota } from '../lib/hitung'
-import { tanggalJamPendek } from '../lib/tanggal'
-import { NAMA_JENIS, namaCustomer, namaLogam, type NotaRingkas } from '../lib/notaRingkas'
-import { belumLunas } from '../lib/sisa'
-import { TandaBelumLunas } from '../components/TandaBelumLunas'
+import { jam } from '../lib/tanggal'
+import { NAMA_JENIS, kelompokPerHari, labelPihak, logamNota, namaCustomer, type HariNota, type NotaRingkas } from '../lib/notaRingkas'
+import { ChipLogam, GAYA_JENIS, KartuNota, StatusNota } from '../components/KartuNota'
+import { usePengguna } from '../hooks/queries/pengguna'
 
 const CHIP: { nilai: JenisNota | null; teks: string }[] = [
   { nilai: null, teks: 'Semua' },
@@ -64,6 +63,9 @@ export default function DaftarNota() {
   const semua = (daftar.data?.pages.flatMap((h) => h.baris) ?? []) as NotaRingkas[]
   const jumlah = daftar.data?.pages[0]?.jumlah ?? 0
   const adaFilter = !!(filter.jenis || filter.dari || filter.sampai || filter.cari)
+  const hari = kelompokPerHari(semua)
+  const pengguna = usePengguna().data
+  const namaPencatat = (email?: string) => (email ? (pengguna?.find((p) => p.email === email)?.nama ?? undefined) : undefined)
 
   return (
     <>
@@ -165,92 +167,107 @@ export default function DaftarNota() {
               <LinkBelumLunas />
             </div>
 
-            {/* HP & tablet: kartu */}
-            <ul className="m-0 flex list-none flex-col gap-2 p-0 desktop:hidden">
-              {semua.map((n) => {
-                const batal = n.status === 'batal'
-                return (
-                  <li key={n.id}>
-                    <Link
-                      to={`/nota/${n.id}`}
-                      className="flex flex-col gap-1 rounded-kartu border border-garis bg-putih p-3.5 text-teks no-underline shadow-tipis hover:border-garis-2"
-                    >
-                      <span className="flex items-start justify-between gap-2">
-                        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                          <strong className="text-[16px] font-extrabold">{n.nomor}</strong>
-                          <span className="text-[12px] font-semibold text-teks-2">{NAMA_JENIS[n.jenis as JenisNota]}</span>
-                          {belumLunas(n, n.pelunasan) && <TandaBelumLunas tanggal={n.tanggal} />}
-                          {batal && <Badge varian="merah">Dibatalkan</Badge>}
-                        </span>
-                        <strong className={`shrink-0 text-[16px] font-extrabold tabular-nums ${batal ? 'text-teks-2 line-through' : ''}`}>
-                          {rupiah(n.total)}
-                        </strong>
-                      </span>
-                      <span className="truncate text-[14px] font-semibold">{namaCustomer(n)}</span>
-                      <span className="flex flex-wrap justify-between gap-x-3 text-[12px] text-teks-2 tabular-nums">
-                        <span className="min-w-0 truncate">
-                          {namaLogam(n)} · {angkaKg(n.total_berat)} kg
-                        </span>
-                        <span>{tanggalJamPendek(n.tanggal)}</span>
-                      </span>
-                      {owner && n.jenis === 'langsung' && !batal && (
-                        <span className="text-[12px] font-bold text-hijau tabular-nums">+untung {rupiah(n.untung)}</span>
-                      )}
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
+            {/* HP & tablet: kartu per hari */}
+            <div className="flex flex-col gap-4 desktop:hidden">
+              {hari.map((h) => (
+                <section key={h.tanggal} aria-label={h.judul} className="flex flex-col gap-2">
+                  <JudulHari h={h} />
+                  <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                    {h.nota.map((n) => (
+                      <li key={n.id}>
+                        <KartuNota n={n} owner={owner} namaPencatat={namaPencatat(n.dibuat_oleh)} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
 
-            {/* Desktop: tabel */}
+            {/* Desktop: tabel, dikelompokkan per hari */}
             <div className="hidden overflow-hidden rounded-kartu border border-garis bg-putih shadow-tipis desktop:block">
               <table className="w-full border-collapse text-[14px] tabular-nums">
                 <thead>
                   <tr className="bg-hitam text-left text-putih">
-                    {['Nomor', 'Waktu', 'Jenis', 'Customer', 'Logam', 'Berat', 'Total', ...(owner ? ['Untung'] : []), 'Status'].map((h, i) => (
-                      <th key={h} scope="col" className={`px-3 py-2.5 font-bold ${i >= 5 && h !== 'Status' ? 'text-right' : ''}`}>
+                    {['Nota', 'Penjual / pembeli', 'Logam', 'Berat', 'Total', ...(owner ? ['Untung'] : []), 'Status'].map((h) => (
+                      <th
+                        key={h}
+                        scope="col"
+                        className={`px-3 py-2.5 font-bold ${h === 'Berat' || h === 'Total' || h === 'Untung' ? 'text-right' : ''}`}
+                      >
                         {h}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody>
-                  {semua.map((n) => {
-                    const batal = n.status === 'batal'
-                    return (
-                      <tr
-                        key={n.id}
-                        onClick={() => navigate(`/nota/${n.id}`)}
-                        className="cursor-pointer border-b border-garis last:border-b-0 hover:bg-latar"
-                      >
-                        <td className="px-3 py-2.5">
-                          <Link to={`/nota/${n.id}`} className="inline-flex min-h-11 items-center font-extrabold text-emas-tua">
-                            {n.nomor}
-                          </Link>
-                        </td>
-                        <td className="px-3 py-2.5 whitespace-nowrap text-teks-2">{tanggalJamPendek(n.tanggal)}</td>
-                        <td className="px-3 py-2.5">{NAMA_JENIS[n.jenis as JenisNota]}</td>
-                        <td className="max-w-56 truncate px-3 py-2.5 font-semibold">{namaCustomer(n)}</td>
-                        <td className="max-w-44 truncate px-3 py-2.5 text-teks-2">{namaLogam(n)}</td>
-                        <td className="px-3 py-2.5 text-right whitespace-nowrap">{angkaKg(n.total_berat)} kg</td>
-                        <td className={`px-3 py-2.5 text-right font-extrabold whitespace-nowrap ${batal ? 'text-teks-2 line-through' : ''}`}>
-                          {rupiah(n.total)}
-                        </td>
-                        {owner && (
-                          <td className="px-3 py-2.5 text-right font-bold whitespace-nowrap text-hijau">
-                            {n.jenis === 'langsung' && !batal ? rupiah(n.untung) : ''}
+                {hari.map((h) => (
+                  <tbody key={h.tanggal}>
+                    <tr className="border-b border-garis bg-latar">
+                      <th scope="colgroup" colSpan={owner ? 7 : 6} className="px-3 py-2 text-left">
+                        <JudulHari h={h} />
+                      </th>
+                    </tr>
+                    {h.nota.map((n) => {
+                      const batal = n.status === 'batal'
+                      const jenis = n.jenis as JenisNota
+                      const gaya = GAYA_JENIS[jenis] ?? GAYA_JENIS.beli
+                      const logam = logamNota(n)
+                      const pencatat = namaPencatat(n.dibuat_oleh)
+                      return (
+                        <tr
+                          key={n.id}
+                          onClick={() => navigate(`/nota/${n.id}`)}
+                          className="cursor-pointer border-b border-garis align-top last:border-b-0 hover:bg-krem/40"
+                        >
+                          <td className="px-3 py-1.5">
+                            <Link
+                              to={`/nota/${n.id}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="flex min-h-11 items-center gap-2.5 text-teks no-underline"
+                            >
+                              <span aria-hidden="true" className={`flex size-8 shrink-0 items-center justify-center rounded-full ${gaya.kelas} ${batal ? 'opacity-50' : ''}`}>
+                                <Ikon nama={gaya.ikon} ukuran={16} tebal={2.1} />
+                              </span>
+                              <span className="flex flex-col">
+                                <span className="font-extrabold text-emas-tua">{n.nomor}</span>
+                                <span className="text-[12px] whitespace-nowrap text-teks-2">
+                                  {NAMA_JENIS[jenis]} · {jam(n.tanggal)}
+                                </span>
+                              </span>
+                            </Link>
                           </td>
-                        )}
-                        <td className="px-3 py-2.5">
-                          <span className="flex flex-wrap gap-1">
-                            {batal ? <Badge varian="merah">Dibatalkan</Badge> : <Badge varian="hijau">Aktif</Badge>}
-                            {belumLunas(n, n.pelunasan) && <TandaBelumLunas tanggal={n.tanggal} />}
-                          </span>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
+                          <td className="max-w-64 px-3 py-2.5">
+                            <span className="block text-[11px] font-bold tracking-wide text-teks-2 uppercase">{labelPihak(jenis)}</span>
+                            <span className="block font-extrabold wrap-break-word">{namaCustomer(n)}</span>
+                            {(n.pembayaran === 'transfer' || pencatat) && (
+                              <span className="block text-[12px] text-teks-2">
+                                {[n.pembayaran === 'transfer' ? 'Transfer' : null, pencatat ? `oleh ${pencatat}` : null].filter(Boolean).join(' · ')}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <span className="flex max-w-72 flex-wrap gap-1">
+                              {logam.map((l) => (
+                                <ChipLogam key={l.nama} l={l} />
+                              ))}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 text-right whitespace-nowrap">{angkaKg(n.total_berat)} kg</td>
+                          <td className={`px-3 py-2.5 text-right font-extrabold whitespace-nowrap ${batal ? 'text-teks-2 line-through' : ''}`}>
+                            {rupiah(n.total)}
+                          </td>
+                          {owner && (
+                            <td className={`px-3 py-2.5 text-right font-bold whitespace-nowrap ${n.untung < 0 ? 'text-merah' : 'text-hijau'}`}>
+                              {jenis !== 'beli' && !batal ? rupiah(n.untung) : ''}
+                            </td>
+                          )}
+                          <td className="px-3 py-2.5">
+                            <StatusNota n={n} />
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                ))}
               </table>
             </div>
 
@@ -263,6 +280,17 @@ export default function DaftarNota() {
         )}
       </IsiHalaman>
     </>
+  )
+}
+
+/** Judul kelompok hari: "Hari ini · Rabu, 16 Des 2026" + jumlah nota & total beli/jual. */
+function JudulHari({ h }: { h: HariNota<NotaRingkas> }) {
+  const rincian = [`${h.nota.length} nota`, h.beli > 0 && `beli ${rupiah(h.beli)}`, h.jual > 0 && `jual ${rupiah(h.jual)}`].filter(Boolean)
+  return (
+    <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-0.5">
+      <span className="text-[14px] font-extrabold text-teks">{h.judul}</span>
+      <span className="text-[12px] font-semibold text-teks-2 tabular-nums">{rincian.join(' · ')}</span>
+    </span>
   )
 }
 

@@ -3,6 +3,8 @@ import { Link } from 'react-router'
 import { AngkaInput } from '../components/AngkaInput'
 import { Badge } from '../components/Badge'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { PerubahanStok, teksStokBerkurang } from '../components/PerubahanStok'
+import type { UbahStok } from '../lib/ubahNota'
 import { DataTerisi } from '../components/DataTerisi'
 import { EmptyState } from '../components/EmptyState'
 import { FotoStokHariIni } from '../components/FotoStokHariIni'
@@ -17,7 +19,7 @@ import { useBarang, type Barang } from '../hooks/queries/barang'
 import { usePeran } from '../hooks/usePeran'
 import { angka, angkaBertanda, angkaKg, angkaKgBertanda, rupiah, rupiahBertanda } from '../lib/format'
 import { PESAN_TERTAHAN, pesanGalatData, pesanGalatMuat } from '../lib/galatData'
-import { ringkasAudit } from '../lib/hitung'
+import { persepuluh, ringkasAudit } from '../lib/hitung'
 import { bulanIni, namaBulan, namaBulanSaja, tanggalHariBulan, tanggalPanjang, tanggalPendek } from '../lib/tanggal'
 
 const SUB = 'timbang ulang isi gudang'
@@ -44,6 +46,15 @@ export default function Audit() {
     daftar.map((b) => ({ stok: { kg: b.stok_kg, nilai: b.nilai_stok }, fisik: fisik[b.id] ?? null, hpp: b.hpp })),
   )
   const totalKg = `${angkaKgBertanda(ringkas.selisihKg)} kg`
+  // Perubahan stok per logam untuk persetujuan (yang berkurang ditandai merah)
+  const ubahStok: UbahStok[] = daftar.flatMap((b) => {
+    const f = fisik[b.id]
+    if (f == null) return []
+    const selisih = Number(persepuluh(f) - persepuluh(b.stok_kg)) / 10
+    return selisih === 0 ? [] : [{ barangId: b.id, nama: b.nama, warna: b.warna, sebelum: b.stok_kg, sesudah: f, selisih }]
+  })
+  const jumlahPas = ringkas.ditimbang - ubahStok.length
+  const berkurang = teksStokBerkurang(ubahStok)
   const totalRp = rupiahBertanda(ringkas.nilaiSelisih)
 
   function ubahFisik(id: number, n: number | null) {
@@ -188,8 +199,10 @@ export default function Audit() {
 
       <ConfirmDialog
         buka={tanya}
-        judul="Simpan audit?"
-        teksYa={simpan.isPending ? 'Menyimpan…' : 'Ya, simpan'}
+        judul={berkurang ? 'Yakin mengurangi stok?' : 'Simpan audit?'}
+        teksYa={simpan.isPending ? 'Menyimpan…' : berkurang ? 'Ya, kurangi stok & simpan' : 'Ya, simpan'}
+        teksBatal="Periksa lagi"
+        bahaya={berkurang != null}
         sibuk={simpan.isPending}
         onBatal={() => setTanya(false)}
         onYa={lakukanSimpan}
@@ -199,19 +212,13 @@ export default function Audit() {
               Stok sistem {ringkas.ditimbang} logam disesuaikan ke hasil timbang. Kalau ada salah timbang, koreksi dengan audit
               berikutnya.
             </p>
-            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[14px] text-teks tabular-nums">
-              {daftar.map((b, i) =>
-                fisik[b.id] == null ? null : (
-                  <li key={b.id} className="flex justify-between gap-3">
-                    <span className="font-semibold">{b.nama}</span>
-                    <span>
-                      {angkaKg(b.stok_kg)} → {angkaKg(fisik[b.id] as number)} kg
-                      {ringkas.hasil[i]?.selisihKg === 0 ? ' (pas)' : ''}
-                    </span>
-                  </li>
-                ),
-              )}
-            </ul>
+            {berkurang && <p className="m-0 font-bold text-merah">{berkurang} Pastikan hasil timbang sudah benar.</p>}
+            <PerubahanStok data={ubahStok} label="Perubahan stok audit" />
+            {jumlahPas > 0 && (
+              <p className="m-0 text-[13px]">
+                {ubahStok.length === 0 ? 'Semua' : jumlahPas} logam pas dengan stok sistem (tidak berubah).
+              </p>
+            )}
             <p className="m-0 font-bold text-teks tabular-nums">
               Selisih {totalKg} · {totalRp}
             </p>

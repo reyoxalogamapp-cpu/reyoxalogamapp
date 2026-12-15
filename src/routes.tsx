@@ -28,6 +28,7 @@ import CatatSaldo from './pages/CatatSaldo'
 import SaldoCustomer from './pages/SaldoCustomer'
 import SaldoDetail from './pages/SaldoDetail'
 import TidakDitemukan from './pages/TidakDitemukan'
+import UbahNota from './pages/UbahNota'
 
 /**
  * Rute sesuai SPEC Bagian 7.
@@ -56,6 +57,7 @@ export const router = createBrowserRouter([
               { path: 'nota', Component: DaftarNota, handle: { judul: 'Daftar nota' } },
               { path: 'nota/baru', Component: NotaBaru, handle: { judul: 'Nota baru' } },
               { path: 'nota/:id', Component: NotaDetail, handle: { judul: 'Nota' } },
+              { path: 'nota/:id/ubah', Component: UbahNota, handle: { judul: 'Ubah nota' } },
               { path: 'audit', Component: Audit, handle: { judul: 'Audit & keuntungan' } },
               { path: 'sisa', Component: SisaBelumLunas, handle: { judul: 'Hutang & piutang' } },
               { path: 'sisa/catat', Component: CatatHutangPiutang, handle: { judul: 'Catat hutang/piutang' } },

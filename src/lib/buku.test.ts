@@ -280,6 +280,18 @@ describe('buku stok (SPEC 5.2)', () => {
     expect(keteranganMutasi(mut({ id: 1, barang_id: 1, sumber: 'audit', keterangan: 'Audit stok' }))).toBe('Audit stok')
     expect(keteranganMutasi(mut({ id: 1, barang_id: 1, sumber: 'saldo_awal', keterangan: 'Saldo awal' }))).toBe('Stok awal')
   })
+  it('0016: nota yang diubah — isi lama ditarik, isi baru diberi keterangan', () => {
+    expect(
+      keteranganMutasi(mut({ id: 1, barang_id: 1, sumber: 'ubah_nota', keterangan: 'Ubah NB-0004 (isi lama)', nota: nota('NB-0004') })),
+    ).toBe('Ubah NB-0004 (isi lama)')
+    expect(keteranganMutasi(mut({ id: 1, barang_id: 1, sumber: 'ubah_nota', nota: nota('NB-0004') }))).toBe('Ubah NB-0004 (isi lama)')
+    expect(keteranganMutasi(mut({ id: 1, barang_id: 1, sumber: 'nota_beli', keterangan: 'isi baru', nota: nota('NB-0004') }))).toBe(
+      'NB-0004 · Pak Slamet (isi baru)',
+    )
+    expect(
+      keteranganMutasi(mut({ id: 1, barang_id: 1, sumber: 'nota_beli', keterangan: 'isi baru', nota: nota('NB-0004', 'batal') })),
+    ).toBe('NB-0004 · Pak Slamet (isi baru) (dibatalkan)')
+  })
   it('saldo awal bulan + baris bulan ini urut id; akhir = baris terakhir (mockup Tembaga)', () => {
     const awal = new Map([[1, { kg: 180, nilai: 21600000 }]])
     const m = [

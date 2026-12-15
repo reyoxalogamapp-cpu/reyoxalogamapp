@@ -6,6 +6,7 @@ import { KUNCI_SEGAR, segarkanSetelahKirim, simpanLewatAntrean } from '../../lib
 import { supabase } from '../../lib/supabase'
 import { tujuhHari } from '../../lib/grafik'
 import { geserHari, hariIniJakarta } from '../../lib/tanggal'
+import type { Json } from '../../types/database'
 
 export interface IsiSimpanNota {
   jenis: JenisNota
@@ -106,6 +107,9 @@ export function useNota(id: number) {
   })
 }
 
+/** Data yang dihitung ulang setelah nota dibatalkan/diubah */
+const KUNCI_SETELAH_UBAH = ['nota', 'barang', 'ringkasan', 'buku', 'sisa', 'saldo'] as const
+
 /** Batalkan nota (owner) lewat RPC `batal_nota`: stok dikembalikan, nota tidak dihapus. */
 export function useBatalNota() {
   const qc = useQueryClient()
@@ -114,15 +118,77 @@ export function useBatalNota() {
       const { error } = await supabase.rpc('batal_nota', { p_id: id, p_alasan: alasan })
       if (error) throw error
     },
-    onSettled: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: ['nota'] }),
-        qc.invalidateQueries({ queryKey: ['barang'] }),
-        qc.invalidateQueries({ queryKey: ['ringkasan'] }),
-        qc.invalidateQueries({ queryKey: ['buku'] }),
-        qc.invalidateQueries({ queryKey: ['sisa'] }),
-        qc.invalidateQueries({ queryKey: ['saldo'] }),
-      ]),
+    onSettled: () => Promise.all(KUNCI_SETELAH_UBAH.map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  })
+}
+
+/**
+ * Boleh diubah? (0016 `cek_ubah_nota`): null = boleh, selain itu alasannya
+ * (sudah batal, bukan bulan ini, sudah ada pelunasan, stok logamnya sudah berubah lagi).
+ */
+export function useCekUbahNota(id: number, aktif: boolean) {
+  return useQuery({
+    queryKey: ['nota', id, 'cek-ubah'],
+    enabled: aktif && Number.isFinite(id),
+    queryFn: async (): Promise<string | null> => {
+      const { data, error } = await supabase.rpc('cek_ubah_nota', { p_id: id })
+      if (error) throw error
+      return data ?? null
+    },
+  })
+}
+
+/** Isi ubah_nota: sama dengan simpan_nota (tanpa jenis/client_id/tanggal) + nota & versi yang dilihat. */
+export interface IsiUbahNota extends Omit<IsiSimpanNota, 'jenis' | 'client_id' | 'tanggal'> {
+  nota_id: number
+  /** nota.jumlah_ubah saat form dibuka; ditolak bila nota sudah diubah di perangkat lain */
+  jumlah_ubah: number
+}
+
+/**
+ * Ubah nota (owner & admin) lewat RPC `ubah_nota`: nomor tetap, stok/HPP/total dihitung ulang di
+ * database, isi lama disimpan. Butuh sinyal (tidak lewat antrean perangkat).
+ */
+export function useUbahNota() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (isi: IsiUbahNota) => {
+      const { data, error } = await supabase.rpc('ubah_nota', { p: isi as unknown as Json })
+      if (error) throw error
+      return data as unknown as { id: number; nomor: string; jumlah_ubah: number }
+    },
+    onSettled: () => Promise.all(KUNCI_SETELAH_UBAH.map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  })
+}
+
+/** Isi nota sebelum diubah (tabel nota_ubah, hanya owner yang bisa membaca), terbaru di atas. */
+export interface IsiLamaNota {
+  penjual: string | null
+  pembeli: string | null
+  pembayaran: string
+  catatan: string | null
+  total: number
+  total_beli: number
+  total_berat: number
+  untung: number
+  dp: number
+  dp_beli: number
+  potong_saldo: number
+  potong_saldo_beli: number
+  belum_lunas: boolean
+  belum_lunas_beli: boolean
+  items: { barang: string; kotor_kg: number; potongan_kg: number; bersih_kg: number; harga: number; harga_beli: number | null; jumlah: number; jumlah_beli: number }[]
+}
+
+export function useRiwayatUbah(id: number, aktif: boolean) {
+  return useQuery({
+    queryKey: ['nota', id, 'riwayat-ubah'],
+    enabled: aktif && Number.isFinite(id),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('nota_ubah').select('*').eq('nota_id', id).order('ke', { ascending: false })
+      if (error) throw error
+      return data.map((r) => ({ ...r, sebelum: r.sebelum as unknown as IsiLamaNota }))
+    },
   })
 }
 

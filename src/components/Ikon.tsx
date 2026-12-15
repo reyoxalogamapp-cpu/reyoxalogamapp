@@ -17,6 +17,8 @@ type IkonLain =
   | 'kamera'
   | 'tutup'
   | 'tukar'
+  | 'masuk'
+  | 'keluarBarang'
 
 /** Path ikon garis 24×24. Beranda/Nota/Audit/Buku/Laporan disalin dari mockup; sisanya gaya garis yang sama. */
 const PATH: Record<IkonNama | IkonLain, string[]> = {
@@ -53,6 +55,9 @@ const PATH: Record<IkonNama | IkonLain, string[]> = {
   tutup: ['M18 6 6 18', 'M6 6l12 12'],
   // Tukar disalin dari tombol Transaksi Langsung di papan Main
   tukar: ['M4 8h13l-3-3M20 16H7l3 3'],
+  // Nota beli = barang masuk gudang, nota jual = barang keluar (Daftar nota)
+  masuk: ['M12 3v11', 'M7.5 9.5 12 14l4.5-4.5', 'M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4'],
+  keluarBarang: ['M12 14V3', 'M7.5 7.5 12 3l4.5 4.5', 'M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4'],
 }
 
 export type NamaIkon = keyof typeof PATH

@@ -17,7 +17,7 @@ import { SegmentedTabs } from '../components/SegmentedTabs'
 import { Tombol } from '../components/Tombol'
 import { useBarang, type Barang } from '../hooks/queries/barang'
 import type { Customer } from '../hooks/queries/customer'
-import { useSimpanNota } from '../hooks/queries/nota'
+import { useSimpanNota, useUbahNota } from '../hooks/queries/nota'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import { useSaldoCustomer } from '../hooks/queries/saldo'
 import { useAkun } from '../hooks/usePeran'
@@ -40,6 +40,15 @@ import {
 } from '../lib/hitung'
 import { BAYAR_KOSONG, cekBayar, nilaiBayar, saldoDari, type IsianBayar } from '../lib/saldo'
 import { dpCetak } from '../lib/sisa'
+import {
+  adaPengurangan,
+  barisDariItem,
+  perubahanStok,
+  stokTanpaNota,
+  type ItemTersimpan,
+  type UbahStok,
+} from '../lib/ubahNota'
+import { PerubahanStok, teksStokBerkurang } from '../components/PerubahanStok'
 import { tanggalPanjang } from '../lib/tanggal'
 
 const PILIHAN_JENIS: { nilai: JenisNota; teks: string }[] = [
@@ -198,10 +207,29 @@ export default function NotaBaru() {
   )
 }
 
-function FormNota({
+/** Nota tersimpan yang sedang diubah (0016): isi awal form, isi lama, dan saldo yang dipakai nota itu. */
+export interface InfoUbahNota {
+  id: number
+  nomor: string
+  tanggal: string
+  jumlahUbah: number
+  awal: AwalNota
+  itemLama: ItemTersimpan[]
+  /** Total tersimpan sebelum diubah (beli: ke penjual; jual & langsung: ke pembeli) */
+  totalLama: number
+  /** Customer sisi utama (beli → penjual, jual & langsung → pembeli) & sisi penjual langsung */
+  idUtama: number | null
+  idPenjualLangsung: number | null
+  /** Saldo yang dipakai nota ini; dikembalikan dulu saat diubah, jadi boleh dipakai lagi */
+  potong: number
+  potongBeli: number
+}
+
+export function FormNota({
   jenis,
   barang,
   draft,
+  ubah,
   onJumlahBaris,
   onAntre,
 }: {
@@ -209,17 +237,24 @@ function FormNota({
   barang: Barang[]
   /** Draft "Perlu dicek" yang dibuka lagi: form terisi dan memakai client_id yang sama */
   draft?: ItemAntrean | null
+  /** Mengubah nota tersimpan: form terisi, disimpan lewat ubah_nota (nomor tetap) */
+  ubah?: InfoUbahNota
   onJumlahBaris: (n: number) => void
   /** Sinyal putus: nota masuk antrean perangkat (belum punya nomor) */
   onAntre: () => void
 }) {
   const qc = useQueryClient()
   // Dibaca sekali saat form dibuat. Customer dari cache (bila sudah dimuat), selain itu nama di draft.
-  const [awal] = useState<AwalNota | null>(() => (draft ? awalDariDraft(draft, qc.getQueryData<Customer[]>(['customer'])) : null))
+  const [awal] = useState<AwalNota | null>(() =>
+    ubah ? ubah.awal : draft ? awalDariDraft(draft, qc.getQueryData<Customer[]>(['customer'])) : null,
+  )
   const navigate = useNavigate()
   const akun = useAkun()
   const usaha = usePengaturan().data
   const simpanNota = useSimpanNota()
+  const ubahNota = useUbahNota()
+  /** Dialog konfirmasi sebelum simpan (stok berkurang / simpan perubahan) */
+  const [tanya, setTanya] = useState(false)
   const langsung = jenis === 'langsung'
 
   const [penjual, setPenjual] = useState<Customer | null>(awal?.penjual ?? null)
@@ -258,7 +293,9 @@ function FormNota({
 
   const aktif = barang.filter((b) => b.aktif)
   const peta = new Map(barang.map((b) => [b.id, b]))
-  const stokAwal = new Map<number, Stok>(barang.map((b) => [b.id, { kg: b.stok_kg, nilai: b.nilai_stok }]))
+  const stokSekarang = new Map<number, Stok>(barang.map((b) => [b.id, { kg: b.stok_kg, nilai: b.nilai_stok }]))
+  // Mengubah nota: hitung dari stok sebelum nota itu (isi lama dikembalikan dulu, seperti ubah_nota).
+  const stokAwal = ubah ? stokTanpaNota(jenis, ubah.itemLama, stokSekarang) : stokSekarang
   const keMasukan = (r: BarisNota): BarisMasukan => ({
     barangId: r.barangId,
     nama: peta.get(r.barangId)?.nama ?? 'Logam',
@@ -271,8 +308,14 @@ function FormNota({
   const nota = hitungNota(jenis, masukan, stokAwal)
   // Sisi utama: beli → penjual, jual & langsung → pembeli. Langsung punya sisi penjual (bayarBeli).
   const pihakUtama = jenis === 'beli' ? 'penjual' : 'pembeli'
-  const saldoUtama = saldoDari(daftarSaldo, (jenis === 'beli' ? penjual : pembeli)?.id, pihakUtama)
-  const saldoBeli = langsung ? saldoDari(daftarSaldo, penjual?.id, 'penjual') : 0
+  const idUtama = (jenis === 'beli' ? penjual : pembeli)?.id
+  // Saldo yang dipakai nota yang sedang diubah ikut tersedia lagi (dikembalikan dulu oleh ubah_nota).
+  const saldoUtama =
+    saldoDari(daftarSaldo, idUtama, pihakUtama) + (ubah && idUtama != null && idUtama === ubah.idUtama ? ubah.potong : 0)
+  const saldoBeli = langsung
+    ? saldoDari(daftarSaldo, penjual?.id, 'penjual') +
+      (ubah && penjual != null && penjual.id === ubah.idPenjualLangsung ? ubah.potongBeli : 0)
+    : 0
   const nilai = nilaiBayar(nota.total, bayar)
   const nilaiBeli = langsung ? nilaiBayar(nota.totalBeli, bayarBeli) : { potong: 0, dp: 0, belum: false }
   const galatDp =
@@ -398,6 +441,15 @@ function FormNota({
     return nota.galat ?? galatDp
   }
 
+  // Perubahan stok gudang bila disimpan (nota baru: isi nota; ubah: isi lama → isi baru), dari stok sekarang.
+  const stokBerubah = perubahanStok(
+    jenis,
+    ubah ? barisDariItem(ubah.itemLama) : [],
+    baris.map((r, i) => ({ barangId: r.barangId, bersih: nota.baris[i]?.bersih ?? 0 })),
+    barang,
+  )
+
+  /** Simpan: periksa isian, lalu minta persetujuan bila stok berkurang (atau nota diubah). */
   function simpan() {
     if (sedangSimpan.current) return // ketuk dua kali cepat → tetap satu nota (skenario 12)
     const salah = cekSiap()
@@ -405,15 +457,64 @@ function FormNota({
       setGalat(salah)
       return
     }
+    setGalat(null)
+    if (ubah || adaPengurangan(stokBerubah)) setTanya(true)
+    else kirim()
+  }
+
+  function kirim() {
+    if (sedangSimpan.current) return
     sedangSimpan.current = true
-    clientId.current ??= buatClientId()
-    const kirimUlang = awal !== null && clientId.current === awal.clientId
     // Customer baru yang diketik saat sinyal putus dikirim sebagai nama (0014).
     const sisiPenjual = jenis !== 'jual' ? penjual : null
     const sisiPembeli = jenis !== 'beli' ? pembeli : null
     const pj = kolomCustomer(sisiPenjual)
     const pb = kolomCustomer(sisiPembeli)
+    const isi = {
+      penjual_id: pj.id,
+      pembeli_id: pb.id,
+      ...(pj.nama ? { penjual_nama: pj.nama } : {}),
+      ...(pb.nama ? { pembeli_nama: pb.nama } : {}),
+      pembayaran,
+      catatan: catatan.trim() || null,
+      dp: nilai.dp,
+      potong_saldo: nilai.potong,
+      belum_lunas: nilai.belum,
+      ...(langsung ? { dp_beli: nilaiBeli.dp, potong_saldo_beli: nilaiBeli.potong, belum_lunas_beli: nilaiBeli.belum } : {}),
+      items: baris.map((r) => ({
+        barang_id: r.barangId,
+        kotor_kg: r.kotor,
+        potongan_kg: r.potongan,
+        harga: r.harga,
+        ...(langsung ? { harga_beli: r.hargaBeli } : {}),
+      })),
+    }
     setGalat(null)
+
+    if (ubah) {
+      // Ubah nota butuh sinyal (tidak lewat antrean): stok & total dihitung ulang di database.
+      ubahNota.mutate(
+        { ...isi, nota_id: ubah.id, jumlah_ubah: ubah.jumlahUbah },
+        {
+          onSuccess: () => {
+            setTanya(false)
+            navigate(`/nota/${ubah.id}`, {
+              replace: true,
+              state: { pesan: `${ubah.nomor} sudah diubah. Stok, total, dan kas sudah dihitung ulang.` },
+            })
+          },
+          onError: (g) => {
+            sedangSimpan.current = false
+            setTanya(false)
+            setGalat(pesanGalatData(g))
+          },
+        },
+      )
+      return
+    }
+
+    clientId.current ??= buatClientId()
+    const kirimUlang = awal !== null && clientId.current === awal.clientId
     simpanNota.mutate(
       {
         client_id: clientId.current,
@@ -426,26 +527,11 @@ function FormNota({
           nota.total,
         ),
         jenis,
-        penjual_id: pj.id,
-        pembeli_id: pb.id,
-        ...(pj.nama ? { penjual_nama: pj.nama } : {}),
-        ...(pb.nama ? { pembeli_nama: pb.nama } : {}),
-        pembayaran,
-        catatan: catatan.trim() || null,
-        dp: nilai.dp,
-        potong_saldo: nilai.potong,
-        belum_lunas: nilai.belum,
-        ...(langsung ? { dp_beli: nilaiBeli.dp, potong_saldo_beli: nilaiBeli.potong, belum_lunas_beli: nilaiBeli.belum } : {}),
-        items: baris.map((r) => ({
-          barang_id: r.barangId,
-          kotor_kg: r.kotor,
-          potongan_kg: r.potongan,
-          harga: r.harga,
-          ...(langsung ? { harga_beli: r.hargaBeli } : {}),
-        })),
+        ...isi,
       },
       {
         onSuccess: (r) => {
+          setTanya(false)
           if (r.antre) {
             sedangSimpan.current = false
             clientId.current = null
@@ -456,6 +542,7 @@ function FormNota({
         },
         onError: (g) => {
           sedangSimpan.current = false
+          setTanya(false)
           // Ditolak dan tidak tersimpan: penekanan berikutnya = nota baru. Draft yang dikirim ulang
           // tetap di antrean ("Perlu dicek"), jadi Simpan berikutnya menimpa draft yang sama.
           if (!kirimUlang) clientId.current = null
@@ -470,8 +557,9 @@ function FormNota({
   const ringkasBayar = langsung ? '' : nilai.belum && !galatDp ? ' · belum lunas' : dpKertas > 0 ? ` · DP ${angka(dpKertas)}` : ''
   const ringkas = `${langsung ? 'Untung · ' : ''}${baris.length} barang · ${angkaKg(nota.totalBerat)} kg${ringkasBayar}`
   const totalLabel = langsung ? rupiah(nota.untung ?? 0) : rupiah(nota.total)
-  const teksSimpan = simpanNota.isPending ? 'Menyimpan…' : langsung ? 'Simpan 2 Nota' : 'Simpan Nota'
-  const sibuk = simpanNota.isPending || simpanNota.isSuccess
+  const teksSimpan =
+    simpanNota.isPending || ubahNota.isPending ? 'Menyimpan…' : ubah ? 'Simpan Perubahan' : langsung ? 'Simpan 2 Nota' : 'Simpan Nota'
+  const sibuk = simpanNota.isPending || simpanNota.isSuccess || ubahNota.isPending || ubahNota.isSuccess
   const pesanGalat = galat && <Pesan varian="galat">{galat}</Pesan>
 
   const hargaTerakhir = (nilai: number, sekarang: number | null, pakai: (n: number) => void) =>
@@ -814,8 +902,8 @@ function FormNota({
               catatan: usaha?.catatan_nota ?? '',
             }}
             judul={jenis === 'beli' ? 'NOTA BELI' : 'NOTA JUAL'}
-            nomor={null}
-            waktu={new Date()}
+            nomor={ubah?.nomor ?? null}
+            waktu={ubah ? new Date(ubah.tanggal) : new Date()}
             pihak={{
               label: jenis === 'beli' ? 'Penjual' : 'Pembeli',
               nama: kepada?.nama ?? null,
@@ -865,6 +953,91 @@ function FormNota({
           </Tombol>
         </div>
       </div>
+
+      <KonfirmasiSimpan
+        buka={tanya}
+        ubah={ubah}
+        jenis={jenis}
+        stokBerubah={stokBerubah}
+        totalBaru={nota.total}
+        totalLama={ubah?.totalLama ?? 0}
+        sibuk={simpanNota.isPending || ubahNota.isPending}
+        onYa={kirim}
+        onBatal={() => setTanya(false)}
+      />
     </div>
+  )
+}
+
+/**
+ * Persetujuan sebelum menyimpan (permintaan owner: verifikasi 2 langkah untuk mengurangi stok):
+ * - nota baru yang mengurangi stok (nota jual): "Yakin mengurangi stok?";
+ * - ubah nota: selalu ditanya, dengan perubahan stok & total.
+ */
+function KonfirmasiSimpan({
+  buka,
+  ubah,
+  jenis,
+  stokBerubah,
+  totalBaru,
+  totalLama,
+  sibuk,
+  onYa,
+  onBatal,
+}: {
+  buka: boolean
+  ubah?: InfoUbahNota
+  jenis: JenisNota
+  stokBerubah: UbahStok[]
+  totalBaru: number
+  totalLama: number
+  sibuk: boolean
+  onYa: () => void
+  onBatal: () => void
+}) {
+  const berkurang = teksStokBerkurang(stokBerubah)
+  const judul = ubah ? `Simpan perubahan ${ubah.nomor}?` : 'Yakin mengurangi stok?'
+  const teksYa = sibuk ? 'Menyimpan…' : ubah ? 'Ya, simpan perubahan' : 'Ya, kurangi stok & simpan'
+  return (
+    <ConfirmDialog
+      buka={buka}
+      judul={judul}
+      teksYa={teksYa}
+      teksBatal="Periksa lagi"
+      bahaya={berkurang != null}
+      sibuk={sibuk}
+      onYa={onYa}
+      onBatal={onBatal}
+      isi={
+        <>
+          {ubah && (
+            <p className="m-0 tabular-nums">
+              Total {jenis === 'langsung' ? 'tagihan ' : ''}
+              {totalLama !== totalBaru ? (
+                <>
+                  {rupiah(totalLama)} → <strong className="text-teks">{rupiah(totalBaru)}</strong>
+                </>
+              ) : (
+                <strong className="text-teks">{rupiah(totalBaru)} (tetap)</strong>
+              )}
+              . Nomor nota tetap {ubah.nomor}; isi lama disimpan untuk owner.
+            </p>
+          )}
+          {stokBerubah.length > 0 ? (
+            <>
+              {berkurang && <p className="m-0 font-bold text-merah">{berkurang} Pastikan berat sudah benar.</p>}
+              <PerubahanStok data={stokBerubah} />
+            </>
+          ) : (
+            <p className="m-0">{jenis === 'langsung' ? 'Transaksi langsung tidak mengubah stok gudang.' : 'Stok gudang tidak berubah.'}</p>
+          )}
+          {!ubah && (
+            <p className="m-0 text-[13px]">
+              Nota yang sudah disimpan hanya bisa diubah selama stok logamnya belum dipakai nota atau audit lain.
+            </p>
+          )}
+        </>
+      }
+    />
   )
 }

@@ -391,12 +391,15 @@ export type Database = {
           catatan: string | null
           client_id: string | null
           dibatalkan_pada: string | null
+          diubah_oleh: string | null
+          diubah_pada: string | null
           dibuat_oleh: string
           dibuat_pada: string
           dp: number
           dp_beli: number
           id: number
           jenis: string
+          jumlah_ubah: number
           nomor: string
           pembayaran: string
           pembeli_id: number | null
@@ -417,12 +420,15 @@ export type Database = {
           catatan?: string | null
           client_id?: string | null
           dibatalkan_pada?: string | null
+          diubah_oleh?: string | null
+          diubah_pada?: string | null
           dibuat_oleh: string
           dibuat_pada?: string
           dp?: number
           dp_beli?: number
           id?: never
           jenis: string
+          jumlah_ubah?: number
           nomor: string
           pembayaran?: string
           pembeli_id?: number | null
@@ -443,12 +449,15 @@ export type Database = {
           catatan?: string | null
           client_id?: string | null
           dibatalkan_pada?: string | null
+          diubah_oleh?: string | null
+          diubah_pada?: string | null
           dibuat_oleh?: string
           dibuat_pada?: string
           dp?: number
           dp_beli?: number
           id?: never
           jenis?: string
+          jumlah_ubah?: number
           nomor?: string
           pembayaran?: string
           pembeli_id?: number | null
@@ -532,6 +541,41 @@ export type Database = {
           },
           {
             foreignKeyName: "nota_item_nota_id_fkey"
+            columns: ["nota_id"]
+            isOneToOne: false
+            referencedRelation: "nota"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      nota_ubah: {
+        Row: {
+          diubah_oleh: string
+          diubah_pada: string
+          id: number
+          ke: number
+          nota_id: number
+          sebelum: Json
+        }
+        Insert: {
+          diubah_oleh: string
+          diubah_pada?: string
+          id?: never
+          ke: number
+          nota_id: number
+          sebelum: Json
+        }
+        Update: {
+          diubah_oleh?: string
+          diubah_pada?: string
+          id?: never
+          ke?: number
+          nota_id?: number
+          sebelum?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "nota_ubah_nota_id_fkey"
             columns: ["nota_id"]
             isOneToOne: false
             referencedRelation: "nota"
@@ -799,6 +843,10 @@ export type Database = {
         Returns: undefined
       }
       cari_atau_buat_customer: { Args: { p_nama: string }; Returns: number }
+      cek_ubah_nota: {
+        Args: { p_barang?: number[]; p_id: number }
+        Returns: string | null
+      }
       email_saya: { Args: never; Returns: string }
       foto_per_hari: { Args: never; Returns: Json }
       hapus_hutang_piutang: { Args: { p_id: number }; Returns: undefined }
@@ -818,6 +866,7 @@ export type Database = {
       simpan_nota: { Args: { p: Json }; Returns: Json }
       simpan_pelunasan: { Args: { p: Json }; Returns: number }
       simpan_saldo: { Args: { p: Json }; Returns: number }
+      ubah_nota: { Args: { p: Json }; Returns: Json }
     }
     Enums: {
       [_ in never]: never

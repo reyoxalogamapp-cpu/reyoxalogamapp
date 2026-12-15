@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { AngkaInput } from '../components/AngkaInput'
 import { Badge } from '../components/Badge'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -15,14 +15,17 @@ import { Pesan, usePesan } from '../components/Pesan'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { TandaBelumLunas } from '../components/TandaBelumLunas'
 import { Tombol, kelasTombol } from '../components/Tombol'
-import { useBatalNota, useNota } from '../hooks/queries/nota'
+import { useBarang } from '../hooks/queries/barang'
+import { useBatalNota, useCekUbahNota, useNota, useRiwayatUbah, type IsiLamaNota } from '../hooks/queries/nota'
+import { PerubahanStok, teksStokBerkurang } from '../components/PerubahanStok'
+import { barisDariItem, kembaliBatal, perubahanStok } from '../lib/ubahNota'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import { usePengguna } from '../hooks/queries/pengguna'
 import { useSaldoCustomer } from '../hooks/queries/saldo'
 import { useHapusPelunasan, useSimpanPelunasan, type Pelunasan } from '../hooks/queries/sisa'
 import { useAkun } from '../hooks/usePeran'
 import { dokumenNota, type NotaTersimpan, type SisiNota } from '../lib/dokumenNota'
-import { angkaKg, rupiah } from '../lib/format'
+import { angka, angkaKg, rupiah } from '../lib/format'
 import { pesanGalatData } from '../lib/galatData'
 import { kirimPdf, unduhFile } from '../lib/pdf/bagikan'
 import type { DataUsaha } from '../lib/pdf/notaPdf'
@@ -50,7 +53,7 @@ export default function NotaDetail() {
     <>
       <PageHeader
         judul={n ? (batal ? 'Nota Dibatalkan' : 'Nota Tersimpan') : 'Nota'}
-        sub={n && jenis ? `${n.nomor} · ${batal ? 'dibatalkan, stok sudah dikembalikan' : KET_STOK[jenis]}` : undefined}
+        sub={n && jenis ? `${n.nomor} · ${batal ? 'dibatalkan, stok & uang sudah dikembalikan' : KET_STOK[jenis]}` : undefined}
         kembali="/nota"
         aksi={
           n && (
@@ -94,10 +97,21 @@ function IsiNota({ n }: { n: Nota }) {
   const [penuh, setPenuh] = useState(false)
   const [sibuk, setSibuk] = useState<null | 'wa' | 'unduh'>(null)
   const [bukaBatal, setBukaBatal] = useState(false)
+  const lokasi = useLocation()
+  const navigate = useNavigate()
 
   const jenis = n.jenis as keyof typeof NAMA_JENIS
   const langsung = jenis === 'langsung'
   const batal = n.status === 'batal'
+  const cekUbah = useCekUbahNota(n.id, !batal)
+
+  // Pesan dari halaman Ubah nota ("NB-0007 sudah diubah…"), sekali saja.
+  const pesanMasuk = (lokasi.state as { pesan?: string } | null)?.pesan
+  useEffect(() => {
+    if (!pesanMasuk) return
+    pesan.sukses(pesanMasuk)
+    navigate(lokasi.pathname, { replace: true, state: null })
+  }, [pesanMasuk]) // eslint-disable-line react-hooks/exhaustive-deps
   const pencatat = pengguna?.find((p) => p.email === n.dibuat_oleh)?.nama ?? n.dibuat_oleh
   const dok = dokumenNota(n as unknown as NotaTersimpan, pencatat, sisi)
   const usaha: DataUsaha = {
@@ -187,13 +201,17 @@ function IsiNota({ n }: { n: Nota }) {
           {sibuk === 'unduh' ? 'Membuat PDF…' : 'Simpan PDF ke HP'}
         </Tombol>
 
-        <InfoNota n={n} pencatat={pencatat} owner={owner} />
+        <InfoNota n={n} pencatat={pencatat} owner={owner} namaPengguna={(email) => pengguna?.find((p) => p.email === email)?.nama ?? email} />
         <PelunasanNota n={n} owner={owner} namaPengguna={(email) => pengguna?.find((p) => p.email === email)?.nama ?? email} />
 
+        {!batal && <TombolUbah id={n.id} cek={cekUbah} />}
         {owner && !batal && (
           <Tombol varian="garisMerah" onClick={() => setBukaBatal(true)}>
             Batalkan nota
           </Tombol>
+        )}
+        {owner && (n.jumlah_ubah ?? 0) > 0 && (
+          <RiwayatUbah id={n.id} jenis={jenis} namaPengguna={(email) => pengguna?.find((p) => p.email === email)?.nama ?? email} />
         )}
         <Link to={`/nota/baru?jenis=${jenis}`} className={kelasTombol('teks', 'self-center')}>
           Tulis nota baru
@@ -211,7 +229,7 @@ function IsiNota({ n }: { n: Nota }) {
           onTutup={() => setBukaBatal(false)}
           onBerhasil={() => {
             setBukaBatal(false)
-            pesan.sukses('Nota dibatalkan. Stok sudah dikembalikan.')
+            pesan.sukses('Nota dibatalkan. Stok dan uang sudah dikembalikan.')
           }}
         />
       )}
@@ -219,13 +237,18 @@ function IsiNota({ n }: { n: Nota }) {
   )
 }
 
-function InfoNota({ n, pencatat, owner }: { n: Nota; pencatat: string; owner: boolean }) {
+function InfoNota({ n, pencatat, owner, namaPengguna }: { n: Nota; pencatat: string; owner: boolean; namaPengguna: (email: string) => string }) {
   const jenis = n.jenis as keyof typeof NAMA_JENIS
   const baris: [string, ReactNode][] = [['Waktu', tanggalJamNota(n.tanggal)]]
   if (n.penjual) baris.push(['Penjual', n.penjual.nama])
   if (n.pembeli) baris.push(['Pembeli', n.pembeli.nama])
   baris.push(['Pembayaran', n.pembayaran === 'transfer' ? 'Transfer' : 'Tunai'])
   baris.push(['Dicatat oleh', pencatat])
+  if ((n.jumlah_ubah ?? 0) > 0 && n.diubah_pada)
+    baris.push([
+      'Diubah',
+      `${n.jumlah_ubah > 1 ? `${n.jumlah_ubah}× · terakhir ` : ''}${tanggalJamNota(n.diubah_pada)}${n.diubah_oleh ? ` oleh ${namaPengguna(n.diubah_oleh)}` : ''}`,
+    ])
   baris.push(['Berat bersih', `${angkaKg(n.total_berat)} kg`])
   // DP, potongan saldo & "Belum lunas" (0015): kas menghitung uang saat nota; sisa (total − saldo − uang
   // saat nota − pelunasan) belum lunas sampai dilunasi (lib/sisa.ts). Nota batal: seperti saat nota dibuat.
@@ -267,6 +290,7 @@ function InfoNota({ n, pencatat, owner }: { n: Nota; pencatat: string; owner: bo
         </div>
         <span className="flex flex-wrap gap-1">
           {n.status === 'batal' ? <Badge varian="merah">Dibatalkan</Badge> : <Badge varian="hijau">Tersimpan</Badge>}
+          {(n.jumlah_ubah ?? 0) > 0 && <Badge varian="abu">Diubah</Badge>}
           {belumLunas && <TandaBelumLunas tanggal={n.tanggal} />}
         </span>
       </div>
@@ -280,7 +304,8 @@ function InfoNota({ n, pencatat, owner }: { n: Nota; pencatat: string; owner: bo
       </dl>
       {n.status === 'batal' && (
         <Pesan varian="galat">
-          Dibatalkan{n.dibatalkan_pada ? ` ${tanggalJamNota(n.dibatalkan_pada)}` : ''}. Alasan: {n.alasan_batal}
+          Dibatalkan{n.dibatalkan_pada ? ` ${tanggalJamNota(n.dibatalkan_pada)}` : ''}. Alasan: {n.alasan_batal}. Stok dan uang sudah
+          dikembalikan.
         </Pesan>
       )}
     </section>
@@ -571,8 +596,13 @@ function LihatPenuh({ buka, judul, onTutup, children }: { buka: boolean; judul: 
 
 function DialogBatal({ n, buka, onTutup, onBerhasil }: { n: Nota; buka: boolean; onTutup: () => void; onBerhasil: () => void }) {
   const batal = useBatalNota()
+  const barang = useBarang().data ?? []
   const [alasan, setAlasan] = useState('')
   const [galat, setGalat] = useState<string | null>(null)
+  // Yang dikembalikan: stok (beli → keluar lagi, jual → masuk lagi), uang yang sudah dibayar, saldo customer.
+  const stok = perubahanStok(n.jenis, barisDariItem(n.nota_item), [], barang)
+  const berkurang = teksStokBerkurang(stok)
+  const kembali = kembaliBatal(n, n.pelunasan)
 
   return (
     <ConfirmDialog
@@ -603,14 +633,37 @@ function DialogBatal({ n, buka, onTutup, onBerhasil }: { n: Nota; buka: boolean;
       isi={
         <>
           <p className="m-0">
-            Stok dikembalikan seperti sebelum nota ini. Nota tetap tersimpan dengan cap <strong className="text-merah">DIBATALKAN</strong> dan
-            tidak bisa diaktifkan lagi.
+            Stok dan uang dikembalikan seperti sebelum nota ini. Nota tetap tersimpan dengan cap{' '}
+            <strong className="text-merah">DIBATALKAN</strong> dan tidak bisa diaktifkan lagi.
           </p>
-          {(n.dp > 0 || n.dp_beli > 0 || n.pelunasan.length > 0) && (
-            <p className="m-0">Uang yang dibayar saat nota dan pelunasannya tidak dihitung lagi di kas.</p>
+          {stok.length > 0 ? (
+            <div className="flex flex-col gap-1.5">
+              {berkurang ? (
+                <p className="m-0 font-bold text-merah">{berkurang} Yakin mengurangi stok?</p>
+              ) : (
+                <span className="text-[13px] font-semibold">Stok kembali ke gudang:</span>
+              )}
+              <PerubahanStok data={stok} label="Stok yang dikembalikan" />
+            </div>
+          ) : (
+            n.jenis === 'langsung' && <p className="m-0">Transaksi langsung tidak mengubah stok gudang.</p>
           )}
-          {(n.potong_saldo > 0 || n.potong_saldo_beli > 0 || n.pelunasan.some((p) => p.dari_saldo)) && (
-            <p className="m-0">Saldo customer yang dipakai nota ini dikembalikan.</p>
+          {kembali.length > 0 && (
+            <ul aria-label="Uang dan saldo yang dikembalikan" className="m-0 flex list-none flex-col gap-1 p-0 text-[14px] text-teks tabular-nums">
+              {kembali.flatMap((k) => [
+                k.uang > 0 && (
+                  <li key={`${k.pihak}-uang`}>
+                    Uang <strong>{rupiah(k.uang)}</strong>{' '}
+                    {k.pihak === 'pembeli' ? 'dikembalikan ke pembeli · kas berkurang' : 'dikembalikan oleh penjual · kas bertambah'}
+                  </li>
+                ),
+                k.saldo > 0 && (
+                  <li key={`${k.pihak}-saldo`}>
+                    {NAMA_SALDO[k.pihak]} <strong>{rupiah(k.saldo)}</strong> dikembalikan
+                  </li>
+                ),
+              ])}
+            </ul>
           )}
           <IsianPanjang
             id="alasan-batal"
@@ -627,5 +680,99 @@ function DialogBatal({ n, buka, onTutup, onBerhasil }: { n: Nota; buka: boolean;
         </>
       }
     />
+  )
+}
+
+/** Tombol "Ubah nota" (owner & admin) selama belum ada aksi lain; selain itu alasan tidak bisa diubah. */
+function TombolUbah({ id, cek }: { id: number; cek: ReturnType<typeof useCekUbahNota> }) {
+  if (cek.isPending || cek.isError) return null
+  if (cek.data == null)
+    return (
+      <Link to={`/nota/${id}/ubah`} className={kelasTombol('kedua')}>
+        Ubah nota
+      </Link>
+    )
+  return (
+    <p className="m-0 rounded-tombol border border-garis bg-putih px-3 py-2.5 text-[13px] text-teks-2">
+      <strong className="text-teks">Nota tidak bisa diubah lagi.</strong> {cek.data}
+    </p>
+  )
+}
+
+const ARAH_BAYAR = { pembeli: 'dari pembeli', penjual: 'ke penjual' } as const
+
+/** Ringkas bayar isi lama: "Lunas", "Belum lunas · dibayar Rp 0", "Potong saldo Rp …" */
+function ringkasBayarLama(tagihan: number, potong: number, dp: number, belum: boolean): string {
+  const bagian: string[] = []
+  if (potong > 0) bagian.push(`potong saldo ${rupiah(potong)}`)
+  const tunai = bayarTunai(tagihan, potong, dp, belum)
+  const sisa = tagihan - potong - tunai
+  bagian.push(sisa > 0 ? `dibayar ${rupiah(tunai)}, sisa ${rupiah(sisa)}` : 'lunas')
+  return bagian.join(' · ')
+}
+
+/** Owner: isi nota sebelum setiap perubahan (tabel nota_ubah), terbaru di atas. */
+function RiwayatUbah({ id, jenis, namaPengguna }: { id: number; jenis: string; namaPengguna: (email: string) => string }) {
+  const riwayat = useRiwayatUbah(id, true)
+  const langsung = jenis === 'langsung'
+  return (
+    <details className="group rounded-kartu border border-garis bg-putih px-4 shadow-tipis">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 font-bold [&::-webkit-details-marker]:hidden">
+        Isi sebelum diubah
+        <span className="text-[12px] font-semibold text-teks-2">khusus owner</span>
+        <Ikon nama="turun" ukuran={18} className="ml-auto shrink-0 text-teks-2 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="flex flex-col gap-3 pb-4">
+        {riwayat.isPending ? (
+          <p role="status" className="m-0 text-[13px] text-teks-2">
+            Memuat…
+          </p>
+        ) : riwayat.isError ? (
+          <Pesan varian="galat">Riwayat gagal dimuat. Coba lagi.</Pesan>
+        ) : (
+          riwayat.data.map((r) => {
+            const x: IsiLamaNota = r.sebelum
+            const pihak = [x.penjual && `Penjual ${x.penjual}`, x.pembeli && `Pembeli ${x.pembeli}`].filter(Boolean).join(' → ')
+            return (
+              <div key={r.id} className="flex flex-col gap-1.5 border-t border-garis pt-2.5">
+                <span className="text-[12px] text-teks-2">
+                  Sebelum perubahan ke-{r.ke} · {tanggalJamNota(r.diubah_pada)} · oleh {namaPengguna(r.diubah_oleh)}
+                </span>
+                <span className="text-[14px] font-bold">{pihak}</span>
+                <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[13px] tabular-nums">
+                  {x.items.map((i, k) => (
+                    <li key={k} className="flex justify-between gap-3">
+                      <span className="min-w-0">
+                        <strong>{i.barang}</strong>{' '}
+                        <span className="text-teks-2">
+                          {angkaKg(i.kotor_kg)}
+                          {i.potongan_kg > 0 ? ` − ${angkaKg(i.potongan_kg)}` : ''} = {angkaKg(i.bersih_kg)} kg ×{' '}
+                          {langsung ? `${angka(i.harga_beli ?? 0)} → ${angka(i.harga)}` : angka(i.harga)}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-semibold">{angka(i.jumlah)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <span className="text-[13px] tabular-nums">
+                  Total <strong>{rupiah(x.total)}</strong> · {angkaKg(x.total_berat)} kg ·{' '}
+                  {ringkasBayarLama(x.total, x.potong_saldo, x.dp, x.belum_lunas)}
+                  {langsung && (
+                    <>
+                      {' '}
+                      · {ARAH_BAYAR.penjual} {rupiah(x.total_beli)}: {ringkasBayarLama(x.total_beli, x.potong_saldo_beli, x.dp_beli, x.belum_lunas_beli)}
+                    </>
+                  )}
+                </span>
+                <span className="text-[12px] text-teks-2">
+                  {x.pembayaran === 'transfer' ? 'Transfer' : 'Tunai'}
+                  {x.catatan ? ` · Catatan: ${x.catatan}` : ''}
+                </span>
+              </div>
+            )
+          })
+        )}
+      </div>
+    </details>
   )
 }
