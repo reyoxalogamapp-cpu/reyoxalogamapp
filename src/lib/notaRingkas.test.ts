@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { kelompokPerHari, labelPihak, logamNota, namaCustomer } from './notaRingkas'
+import { hariNota, kelompokPerHari, labelPihak, logamNota, namaCustomer, teksCariAman } from './notaRingkas'
 
 describe('logamNota', () => {
   it('dijumlah per logam, urut kemunculan, tanpa galat pembulatan', () => {
@@ -48,5 +48,17 @@ describe('kelompokPerHari', () => {
       ['Kemarin · Selasa, 15 Des 2026', 2, 0, 0],
       ['Kamis, 10 Des 2026', 1, 400000, 0],
     ])
+  })
+})
+
+describe('teksCariAman & hariNota', () => {
+  it('karakter khusus PostgREST dibuang, spasi dirapikan', () => {
+    expect(teksCariAman('  NB-0012, ')).toBe('NB-0012')
+    expect(teksCariAman('Pak (Slamet)*')).toBe('Pak Slamet')
+    expect(teksCariAman('a%b:c"d\\e')).toBe('a b c d e')
+  })
+  it('hari kalender Jakarta: lewat tengah malam WIB sudah hari berikutnya', () => {
+    expect(hariNota('2026-12-15T16:59:00Z')).toBe('2026-12-15')
+    expect(hariNota('2026-12-15T17:00:00Z')).toBe('2026-12-16')
   })
 })

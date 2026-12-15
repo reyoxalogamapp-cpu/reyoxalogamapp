@@ -1,6 +1,6 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { JenisNota } from '../../lib/hitung'
-import { PILIH_NOTA_RINGKAS, type NotaRingkas } from '../../lib/notaRingkas'
+import { PILIH_NOTA_RINGKAS, teksCariAman, type NotaRingkas } from '../../lib/notaRingkas'
 import type { TampilAntrean } from '../../lib/antrean'
 import { KUNCI_SEGAR, segarkanSetelahKirim, simpanLewatAntrean } from '../../lib/kirimAntrean'
 import { supabase } from '../../lib/supabase'
@@ -192,7 +192,7 @@ export function useRiwayatUbah(id: number, aktif: boolean) {
   })
 }
 
-export const PER_HALAMAN = 30
+export const PER_HALAMAN = 50
 
 export interface FilterNota {
   jenis: JenisNota | null
@@ -213,16 +213,26 @@ function besoknya(tanggal: string): string {
   return d.toISOString().slice(0, 10)
 }
 
-/** Daftar nota (SPEC 7 `/nota`): terbaru di atas, 30 per halaman. */
-export function useDaftarNota(f: FilterNota) {
-  return useInfiniteQuery({
-    queryKey: ['nota', 'daftar', f],
-    initialPageParam: 0,
-    getNextPageParam: (akhir: { baris: unknown[]; jumlah: number; halaman: number }) =>
-      (akhir.halaman + 1) * PER_HALAMAN < akhir.jumlah ? akhir.halaman + 1 : undefined,
-    queryFn: async ({ pageParam }) => {
-      // Teks cari dipakai di sintaks filter PostgREST: buang karakter khusus.
-      const cari = f.cari.replace(/[,()*%\\:"]/g, ' ').trim()
+/** Satu halaman Daftar nota, plus tanggal nota tepat sebelum & sesudahnya (hari yang terpotong halaman). */
+export interface HalamanNota {
+  baris: NotaRingkas[]
+  /** Jumlah semua nota yang cocok dengan saringan */
+  jumlah: number
+  /** Waktu nota terakhir di halaman sebelumnya / nota pertama di halaman berikutnya, bila ada */
+  sebelum: string | null
+  sesudah: string | null
+}
+
+/**
+ * Daftar nota (SPEC 7 `/nota`): terbaru di atas, PER_HALAMAN per halaman (halaman mulai 1).
+ * Halaman lama tetap tampil selama halaman baru dimuat (tidak berkedip).
+ */
+export function useDaftarNota(f: FilterNota, halaman: number) {
+  return useQuery({
+    queryKey: ['nota', 'daftar', f, halaman],
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<HalamanNota> => {
+      const cari = teksCariAman(f.cari)
       let idCustomer: number[] = []
       if (cari) {
         const c = await supabase.from('customer').select('id').ilike('nama', `%${cari}%`).limit(200)
@@ -230,24 +240,39 @@ export function useDaftarNota(f: FilterNota) {
         idCustomer = c.data.map((x) => x.id)
       }
 
-      let q = supabase
-        .from('nota')
-        .select(PILIH_NOTA_RINGKAS, { count: 'exact' })
-      if (f.jenis) q = q.eq('jenis', f.jenis)
-      if (f.dari) q = q.gte('tanggal', awalHari(f.dari))
-      if (f.sampai) q = q.lt('tanggal', awalHari(besoknya(f.sampai)))
-      if (cari) {
-        const syarat = [`nomor.ilike.*${cari}*`]
-        if (idCustomer.length) syarat.push(`penjual_id.in.(${idCustomer})`, `pembeli_id.in.(${idCustomer})`)
-        q = q.or(syarat.join(','))
+      const buat = () => {
+        let q = supabase.from('nota').select(PILIH_NOTA_RINGKAS, { count: 'exact' })
+        if (f.jenis) q = q.eq('jenis', f.jenis)
+        if (f.dari) q = q.gte('tanggal', awalHari(f.dari))
+        if (f.sampai) q = q.lt('tanggal', awalHari(besoknya(f.sampai)))
+        if (cari) {
+          const syarat = [`nomor.ilike.*${cari}*`]
+          if (idCustomer.length) syarat.push(`penjual_id.in.(${idCustomer})`, `pembeli_id.in.(${idCustomer})`)
+          q = q.or(syarat.join(','))
+        }
+        return q.order('tanggal', { ascending: false }).order('id', { ascending: false })
       }
-      const dari = pageParam * PER_HALAMAN
-      const { data, error, count } = await q
-        .order('tanggal', { ascending: false })
-        .order('id', { ascending: false })
-        .range(dari, dari + PER_HALAMAN - 1)
-      if (error) throw error
-      return { baris: data, jumlah: count ?? 0, halaman: pageParam }
+
+      // Satu baris sebelum & sesudah halaman ikut diambil untuk tahu hari yang terpotong.
+      const dari = (halaman - 1) * PER_HALAMAN
+      const { data, error, count } = await buat().range(Math.max(dari - 1, 0), dari + PER_HALAMAN)
+      if (error) {
+        // Halaman melewati akhir daftar (mis. alamat lama): kembalikan jumlahnya saja.
+        if (error.code === 'PGRST103') {
+          const j = await buat().range(0, 0)
+          if (j.error) throw j.error
+          return { baris: [], jumlah: j.count ?? 0, sebelum: null, sesudah: null }
+        }
+        throw error
+      }
+      const geser = dari > 0 ? 1 : 0
+      const isi = data.slice(geser, geser + PER_HALAMAN) as NotaRingkas[]
+      return {
+        baris: isi,
+        jumlah: count ?? 0,
+        sebelum: geser && data.length ? data[0].tanggal : null,
+        sesudah: data[geser + PER_HALAMAN]?.tanggal ?? null,
+      }
     },
   })
 }

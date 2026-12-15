@@ -1,6 +1,8 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Badge } from './Badge'
 import { Ikon, type NamaIkon } from './Ikon'
+import { Sorot } from './Sorot'
 import { TandaBelumLunas } from './TandaBelumLunas'
 import { angkaKg, rupiah } from '../lib/format'
 import type { JenisNota } from '../lib/hitung'
@@ -23,7 +25,7 @@ export function sisaNota(n: NotaRingkas): number {
 /** Lencana logam: titik warna + nama + berat */
 export function ChipLogam({ l }: { l: LogamDalamNota }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-garis bg-latar px-2 py-0.5 text-[12px] font-semibold text-teks tabular-nums">
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-garis bg-latar px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap text-teks tabular-nums">
       <span aria-hidden="true" className="size-2 shrink-0 rounded-full border border-garis-2" style={{ background: l.warna ?? undefined }} />
       <span className="truncate">{l.nama}</span>
       {l.kg != null && <span className="shrink-0 text-teks-2">{angkaKg(l.kg)} kg</span>}
@@ -52,13 +54,72 @@ export function StatusNota({ n }: { n: NotaRingkas }) {
   )
 }
 
-const MAKS_CHIP = 3
+/**
+ * Semua logam nota dalam satu baris yang bisa digeser ke samping, supaya nota dengan banyak logam
+ * tidak memanjangkan kartu/baris tabel. Tepi memudar menandakan masih ada logam di sisi itu, dan
+ * lencana "+N" di kanan menyebut berapa logam yang belum terlihat.
+ */
+export function DeretLogam({ logam }: { logam: LogamDalamNota[] }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [tepi, setTepi] = useState({ kiri: false, kanan: false, sisa: 0 })
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const cek = () => {
+      const kiri = el.scrollLeft > 1
+      const batas = el.scrollLeft + el.clientWidth
+      const kanan = batas < el.scrollWidth - 1
+      // Logam di sisi kanan yang lebih dari separuhnya belum terlihat
+      let sisa = 0
+      for (const c of el.children) {
+        const h = c as HTMLElement
+        if (h.offsetLeft + h.offsetWidth / 2 > batas) sisa++
+      }
+      setTepi((t) => (t.kiri === kiri && t.kanan === kanan && t.sisa === sisa ? t : { kiri, kanan, sisa }))
+    }
+    cek()
+    el.addEventListener('scroll', cek, { passive: true })
+    const ro = new ResizeObserver(cek)
+    ro.observe(el)
+    return () => {
+      el.removeEventListener('scroll', cek)
+      ro.disconnect()
+    }
+  }, [logam.length])
+  const pudar =
+    tepi.kiri || tepi.kanan
+      ? `linear-gradient(to right, ${tepi.kiri ? 'transparent 0, #000 24px' : '#000 0'}, ${tepi.kanan ? '#000 calc(100% - 32px), transparent 100%' : '#000 100%'})`
+      : undefined
+  return (
+    <span className="flex min-w-0 items-start gap-1">
+      <span
+        ref={ref}
+        data-gulir={tepi.kiri || tepi.kanan ? '' : undefined}
+        className="gulir-tipis relative flex min-w-0 flex-1 gap-1.5 overflow-x-auto overscroll-x-contain data-gulir:pb-1"
+        style={{ maskImage: pudar, WebkitMaskImage: pudar }}
+      >
+        {logam.map((l) => (
+          <ChipLogam key={l.nama} l={l} />
+        ))}
+      </span>
+      {tepi.sisa > 0 && (
+        <span
+          key={tepi.sisa}
+          aria-hidden="true"
+          className="flex h-[22px] shrink-0 animate-pop items-center rounded-full border border-krem-garis bg-krem px-1.5 text-[11px] font-extrabold text-emas-gelap tabular-nums"
+        >
+          +{tepi.sisa}
+        </span>
+      )}
+    </span>
+  )
+}
 
 /**
  * Kartu nota di Daftar nota (HP & tablet): nama penjual/pembeli besar di depan, total, nomor & jenis,
  * logam beserta beratnya, status bayar, dan untung (owner).
  */
-export function KartuNota({ n, owner, namaPencatat }: { n: NotaRingkas; owner: boolean; namaPencatat?: string }) {
+export function KartuNota({ n, owner, namaPencatat, cari }: { n: NotaRingkas; owner: boolean; namaPencatat?: string; cari?: string }) {
   const jenis = n.jenis as JenisNota
   const gaya = GAYA_JENIS[jenis] ?? GAYA_JENIS.beli
   const batal = n.status === 'batal'
@@ -79,13 +140,17 @@ export function KartuNota({ n, owner, namaPencatat }: { n: NotaRingkas; owner: b
           <span className="shrink-0 tracking-normal tabular-nums normal-case">{jam(n.tanggal)}</span>
         </span>
         <span className="flex items-start justify-between gap-3">
-          <strong className="min-w-0 text-[17px] leading-snug font-extrabold wrap-break-word">{namaCustomer(n)}</strong>
+          <strong className="min-w-0 text-[17px] leading-snug font-extrabold wrap-break-word">
+            <Sorot teks={namaCustomer(n)} cari={cari} />
+          </strong>
           <strong className={`shrink-0 text-[17px] leading-snug font-extrabold tabular-nums ${batal ? 'text-teks-2 line-through' : ''}`}>
             {rupiah(n.total)}
           </strong>
         </span>
         <span className="flex flex-wrap items-center gap-x-1.5 text-[12px] text-teks-2 tabular-nums">
-          <span className="font-extrabold text-emas-tua">{n.nomor}</span>
+          <span className="font-extrabold text-emas-tua">
+            <Sorot teks={n.nomor} cari={cari} />
+          </span>
           <span aria-hidden="true">·</span>
           <span>{NAMA_JENIS[jenis]}</span>
           {n.pembayaran === 'transfer' && (
@@ -103,18 +168,7 @@ export function KartuNota({ n, owner, namaPencatat }: { n: NotaRingkas; owner: b
             </>
           )}
         </span>
-        {logam.length > 0 && (
-          <span className="flex flex-wrap gap-1.5">
-            {logam.slice(0, MAKS_CHIP).map((l) => (
-              <ChipLogam key={l.nama} l={l} />
-            ))}
-            {logam.length > MAKS_CHIP && (
-              <span className="inline-flex items-center rounded-full px-1.5 text-[12px] font-semibold text-teks-2">
-                +{logam.length - MAKS_CHIP} logam
-              </span>
-            )}
-          </span>
-        )}
+        {logam.length > 0 && <DeretLogam logam={logam} />}
         <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <StatusNota n={n} />
           {untung != null && (

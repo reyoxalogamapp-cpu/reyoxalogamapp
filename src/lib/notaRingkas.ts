@@ -85,6 +85,16 @@ export interface HariNota<T> {
   jual: number
 }
 
+/** Teks cari dipakai di sintaks filter PostgREST: karakter khusus dibuang (sama untuk sorotan di layar). */
+export function teksCariAman(cari: string): string {
+  return cari.replace(/[,()*%\\:"]/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+/** Hari kalender Jakarta "YYYY-MM-DD" dari waktu nota */
+export function hariNota(waktu: string): string {
+  return hariIniJakarta(new Date(waktu))
+}
+
 /** Nota (sudah urut terbaru dulu) dikelompokkan per hari kalender Jakarta, urutan tetap. */
 export function kelompokPerHari<T extends Pick<NotaRingkas, 'tanggal' | 'jenis' | 'status' | 'total'>>(
   daftar: T[],
@@ -94,7 +104,7 @@ export function kelompokPerHari<T extends Pick<NotaRingkas, 'tanggal' | 'jenis' 
   const kemarin = geserHari(hariIni, -1)
   const hasil: HariNota<T>[] = []
   for (const n of daftar) {
-    const tgl = hariIniJakarta(new Date(n.tanggal))
+    const tgl = hariNota(n.tanggal)
     let h = hasil[hasil.length - 1]
     if (!h || h.tanggal !== tgl) {
       const nama = tanggalPendekDari(tgl)
