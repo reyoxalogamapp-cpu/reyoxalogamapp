@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  adaHutangLain,
   adaSaldo,
   adaSisaDp,
   barisKas,
@@ -209,6 +210,46 @@ describe('kas & neraca (S7)', () => {
     const k2 = barisKas({ ...r, saldo_pembeli_kembali: 1, saldo_penjual_kembali: 2 }).map((b) => b.label)
     expect(k2).toContain('− Saldo dikembalikan ke pembeli')
     expect(k2).toContain('+ Saldo dikembalikan penjual')
+
+    // Hutang/piutang tanpa nota (0015, angka dari hutang_piutang_0015.test.sql):
+    // dipinjamkan 2.000.000, dibayar 500.000; dipinjam 4.000.000; hutang lama 3.000.000, dibayar 1.000.000
+    const kasLain = r.kas_akhir - 2000000 + 4000000 + 500000 - 1000000
+    const hp: RingkasanBulan = {
+      ...r,
+      piutang_lain_keluar: 2000000,
+      hutang_lain_masuk: 4000000,
+      bayar_piutang_lain: 500000,
+      bayar_hutang_lain: 1000000,
+      piutang_lain_awal: 0,
+      piutang_lain_akhir: 1500000,
+      hutang_lain_awal: 3000000,
+      hutang_lain_akhir: 6000000,
+      kas_akhir: kasLain,
+      modal_awal: r.modal_awal - 3000000,
+      total_harta: r.total_harta + 1500000 + 1500000,
+      total_modal_laba: r.total_modal_laba - 3000000 + 6000000,
+    }
+    const kh = barisKas(hp)
+    expect(kh.map((b) => b.label).slice(6, 10)).toEqual([
+      '− Uang dipinjamkan (piutang)',
+      '+ Piutang dibayar',
+      '+ Uang dipinjam (hutang)',
+      '− Hutang dibayar',
+    ])
+    const tanda = (b: (typeof kh)[number]) => (b.arah === 'minus' ? -b.nilai : b.nilai)
+    expect(kh.slice(0, -1).reduce((s, b) => s + tanda(b), 0)).toBe(hp.kas_akhir)
+    const nh = barisNeraca(hp)
+    expect(nh.harta.map((b) => b.label)).toContain('Piutang tanpa nota')
+    expect(nh.modal.map((b) => b.label)).toContain('Hutang tanpa nota')
+    expect(jumlah(nh.harta)).toBe(hp.total_harta)
+    expect(jumlah(nh.modal)).toBe(hp.total_modal_laba)
+    expect(hp.total_harta).toBe(hp.total_modal_laba)
+    expect(adaHutangLain(hp)).toBe(true)
+    expect(adaHutangLain(r)).toBe(false)
+    expect(judulModalNeraca({ hutang_akhir: 0, saldo_pembeli_akhir: 0, hutang_lain_akhir: 1 })).toBe('MODAL, LABA & HUTANG')
+    // Ringkasan lama (sebelum 0015, tanpa kunci baru): tidak ada baris tambahan
+    expect(barisKas(r).map((b) => b.label)).not.toContain('+ Piutang dibayar')
+    expect(barisNeraca(r).harta.map((b) => b.label)).not.toContain('Piutang tanpa nota')
   })
   it('rumus laba (SPEC 7.3)', () => {
     expect(teksRumusLaba(S7)).toBe('Laba = untung penjualan 339.641 + untung langsung 240.000 − selisih audit 350.233 = 229.408.')

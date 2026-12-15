@@ -7,6 +7,7 @@ import {
   hasilBayar,
   isianDariNilai,
   judulRiwayat,
+  PESAN_BELUM_LUNAS_PENUH,
   kelompokkanSaldo,
   namaJenisSaldo,
   nilaiBayar,
@@ -14,16 +15,24 @@ import {
   type BarisSaldo,
 } from './saldo'
 
-describe('pembayaran satu sisi nota (sama dengan simpan_nota 0013)', () => {
+describe('pembayaran satu sisi nota (sama dengan simpan_nota 0013 & 0015)', () => {
   const T = 7245000
-  it('tanpa saldo = DP biasa (kosong = lunas)', () => {
-    expect(nilaiBayar(T, BAYAR_KOSONG)).toEqual({ potong: 0, dp: 0 })
+  it('Lunas tanpa saldo = dibayar penuh (dp 0, isian DP diabaikan)', () => {
+    expect(nilaiBayar(T, BAYAR_KOSONG)).toEqual({ potong: 0, dp: 0, belum: false })
     expect(hasilBayar(T, BAYAR_KOSONG)).toEqual({ potong: 0, tunai: T, sisa: 0 })
-    expect(hasilBayar(T, { ...BAYAR_KOSONG, dp: 2000000 })).toEqual({ potong: 0, tunai: 2000000, sisa: 5245000 })
+    expect(nilaiBayar(T, { ...BAYAR_KOSONG, dp: 2000000 })).toEqual({ potong: 0, dp: 0, belum: false })
+  })
+  it('Belum lunas tanpa saldo: dibayar sebagian, atau tidak dibayar sama sekali (hutang penuh)', () => {
+    const sebagian = { potong: null, lunas: false, dp: 2000000 }
+    expect(nilaiBayar(T, sebagian)).toEqual({ potong: 0, dp: 2000000, belum: true })
+    expect(hasilBayar(T, sebagian)).toEqual({ potong: 0, tunai: 2000000, sisa: 5245000 })
+    const nol = { potong: null, lunas: false, dp: null }
+    expect(nilaiBayar(T, nol)).toEqual({ potong: 0, dp: 0, belum: true })
+    expect(hasilBayar(T, nol)).toEqual({ potong: 0, tunai: 0, sisa: T })
   })
   it('saldo + sisanya dibayar sekarang: dp = total − saldo', () => {
     const b = { potong: 5000000, lunas: true, dp: 999 }
-    expect(nilaiBayar(T, b)).toEqual({ potong: 5000000, dp: 2245000 })
+    expect(nilaiBayar(T, b)).toEqual({ potong: 5000000, dp: 2245000, belum: false })
     expect(hasilBayar(T, b)).toEqual({ potong: 5000000, tunai: 2245000, sisa: 0 })
   })
   it('saldo + belum lunas: dp = uang yang dibayar (boleh kosong)', () => {
@@ -31,7 +40,7 @@ describe('pembayaran satu sisi nota (sama dengan simpan_nota 0013)', () => {
     expect(hasilBayar(T, { potong: 5000000, lunas: false, dp: 1000000 })).toEqual({ potong: 5000000, tunai: 1000000, sisa: 1245000 })
   })
   it('saldo menutup semua', () => {
-    expect(nilaiBayar(T, { potong: T, lunas: false, dp: 5 })).toEqual({ potong: T, dp: 0 })
+    expect(nilaiBayar(T, { potong: T, lunas: false, dp: 5 })).toEqual({ potong: T, dp: 0, belum: false })
     expect(hasilBayar(T, { potong: T, lunas: true, dp: null }).sisa).toBe(0)
   })
   it('cekBayar: pesan sama dengan database', () => {
@@ -39,9 +48,13 @@ describe('pembayaran satu sisi nota (sama dengan simpan_nota 0013)', () => {
     expect(cekBayar('pembeli', T, { potong: 5000001, lunas: true, dp: null }, 5000000)).toBe('Saldo pembeli tidak cukup')
     expect(cekBayar('penjual', T, { potong: 1, lunas: true, dp: null }, 0)).toBe('Saldo di penjual tidak cukup')
     expect(cekBayar('pembeli', 100, { potong: 200, lunas: true, dp: null }, 500)).toBe('Potongan saldo tidak boleh lebih dari total nota')
-    expect(cekBayar('pembeli', T, { potong: 5000000, lunas: false, dp: 2245001 }, 9e9)).toBe(
-      'Potongan saldo ditambah DP tidak boleh lebih dari total nota',
-    )
+    // Belum lunas tapi dibayar penuh / lebih: pilih Lunas (sama dengan simpan_nota 0015)
+    expect(cekBayar('pembeli', T, { potong: 5000000, lunas: false, dp: 2245001 }, 9e9)).toBe(PESAN_BELUM_LUNAS_PENUH)
+    expect(cekBayar('pembeli', T, { potong: 5000000, lunas: false, dp: 2245000 }, 9e9)).toBe(PESAN_BELUM_LUNAS_PENUH)
+    expect(cekBayar('pembeli', T, { potong: null, lunas: false, dp: T }, 0)).toBe(PESAN_BELUM_LUNAS_PENUH)
+    expect(cekBayar('pembeli', T, { potong: null, lunas: false, dp: T - 1 }, 0)).toBeNull()
+    expect(cekBayar('pembeli', T, { potong: null, lunas: false, dp: null }, 0)).toBeNull()
+    expect(cekBayar('pembeli', T, { potong: null, lunas: false, dp: -1 }, 0)).toBe('Uang tidak boleh minus')
     expect(cekBayar('pembeli', T, BAYAR_KOSONG, 0)).toBeNull()
   })
 })
@@ -102,17 +115,22 @@ describe('kelompokkanSaldo & saldoDari', () => {
 describe('isian form dari nilai tersimpan (draft dibuka lagi)', () => {
   it('kebalikan nilaiBayar untuk semua bentuk pembayaran', () => {
     const tagihan = 1_000_000
-    const kasus: [number, number][] = [
-      [0, 0], // lunas tanpa saldo
-      [0, 250_000], // DP biasa
-      [300_000, 700_000], // potong saldo, sisa dibayar sekarang (lunas)
-      [300_000, 0], // potong saldo, sisa belum dibayar
-      [300_000, 200_000], // potong saldo, sebagian dibayar sekarang
-      [1_000_000, 0], // saldo menutup semua
+    const kasus: [number, number, boolean][] = [
+      [0, 0, false], // lunas tanpa saldo
+      [0, 0, true], // belum lunas, belum dibayar sama sekali (0015)
+      [0, 250_000, true], // belum lunas, sebagian dibayar
+      [300_000, 700_000, false], // potong saldo, sisa dibayar sekarang (lunas)
+      [300_000, 0, true], // potong saldo, sisa belum dibayar
+      [300_000, 200_000, true], // potong saldo, sebagian dibayar sekarang
+      [1_000_000, 0, false], // saldo menutup semua
     ]
-    for (const [potong, dp] of kasus) {
-      expect(nilaiBayar(tagihan, isianDariNilai(tagihan, potong, dp))).toEqual({ potong, dp })
+    for (const [potong, dp, belum] of kasus) {
+      expect(nilaiBayar(tagihan, isianDariNilai(tagihan, potong, dp, belum))).toEqual({ potong, dp, belum })
     }
+    // Draft lama (sebelum 0015, tanpa tanda): DP > 0 atau saldo tanpa pelunasan penuh = belum lunas
+    expect(nilaiBayar(tagihan, isianDariNilai(tagihan, 0, 250_000))).toEqual({ potong: 0, dp: 250_000, belum: true })
+    expect(nilaiBayar(tagihan, isianDariNilai(tagihan, 300_000, 0))).toEqual({ potong: 300_000, dp: 0, belum: true })
+    expect(isianDariNilai(tagihan, 0, 0, true)).toEqual({ potong: null, lunas: false, dp: null })
     expect(isianDariNilai(tagihan, 0, 0)).toEqual(BAYAR_KOSONG)
     expect(isianDariNilai(tagihan, 300_000, 700_000)).toEqual({ potong: 300_000, lunas: true, dp: null })
     expect(isianDariNilai(tagihan, 300_000, 0)).toEqual({ potong: 300_000, lunas: false, dp: null })

@@ -10,6 +10,7 @@ import { TitikLogam } from '../components/TitikLogam'
 import { useBarang } from '../hooks/queries/barang'
 import { useNota7Hari, useNotaTerakhir } from '../hooks/queries/nota'
 import { usePengaturan } from '../hooks/queries/pengaturan'
+import { useSisaHutangPiutang } from '../hooks/queries/hutangPiutang'
 import { useSisaBelumLunas } from '../hooks/queries/sisa'
 import { useSaldoCustomer } from '../hooks/queries/saldo'
 import { kelompokkanSaldo, NAMA_SALDO } from '../lib/saldo'
@@ -19,7 +20,7 @@ import { bagiAntrean, teksJumlah } from '../lib/statusAntrean'
 import { angka, angkaBertanda, kg, rupiah } from '../lib/format'
 import type { JenisNota } from '../lib/hitung'
 import { NAMA_JENIS, namaCustomer, namaLogam } from '../lib/notaRingkas'
-import { belumLunas, HARI_LAMA, JUDUL_PIHAK, kelompokkanSisa } from '../lib/sisa'
+import { belumLunas, HARI_LAMA, JUDUL_PIHAK, kelompokkanSisa, teksJumlahSisa } from '../lib/sisa'
 import { TandaBelumLunas } from '../components/TandaBelumLunas'
 import { tanggalPanjang, tanggalPendek } from '../lib/tanggal'
 
@@ -303,14 +304,19 @@ function KartuSaldo() {
 }
 
 /**
- * Hutang & piutang = sisa DP yang belum dibayar (0012). Selalu tampil supaya mudah ditemukan;
- * nota yang belum lunas lebih dari HARI_LAMA hari dihitung dengan tanda merah. Ketuk → /sisa.
+ * Hutang & piutang = sisa nota yang belum lunas (0012/0015) + hutang/piutang uang tanpa nota (0015).
+ * Selalu tampil supaya mudah ditemukan; yang belum lunas lebih dari HARI_LAMA hari dihitung dengan
+ * tanda merah. Ketuk → /sisa.
  */
 function KartuHutangPiutang() {
   const sisa = useSisaBelumLunas()
+  const manual = useSisaHutangPiutang()
   if (!sisa.data) return null
-  const kolom = (['pembeli', 'penjual'] as const).map((p) => ({ label: JUDUL_PIHAK[p], r: kelompokkanSisa(sisa.data, p) }))
-  const kosong = kolom.every((k) => k.r.jumlahNota === 0)
+  const kolom = (['pembeli', 'penjual'] as const).map((p) => ({
+    label: `${JUDUL_PIHAK[p]} · ${p === 'pembeli' ? 'uang masuk' : 'uang keluar'}`,
+    r: kelompokkanSisa(sisa.data, p, new Date(), manual.data ?? []),
+  }))
+  const kosong = kolom.every((k) => k.r.total === 0)
   const lama = kolom.reduce((s, k) => s + k.r.lama, 0)
   return (
     <Link
@@ -329,7 +335,7 @@ function KartuHutangPiutang() {
         </span>
       </span>
       {kosong ? (
-        <span className="text-[13px] text-teks-2">Semua nota sudah lunas. Nota ber-DP yang masih ada sisanya akan muncul di sini.</span>
+        <span className="text-[13px] text-teks-2">Tidak ada. Nota yang belum lunas dan hutang/piutang tanpa nota akan muncul di sini.</span>
       ) : (
         <>
           <span className="grid grid-cols-2 gap-3">
@@ -337,14 +343,14 @@ function KartuHutangPiutang() {
               <span key={k.label} className="flex min-w-0 flex-col">
                 <span className="text-[12px] text-teks-2">{k.label}</span>
                 <span className="truncate text-[17px] font-extrabold tabular-nums">{rupiah(k.r.total)}</span>
-                <span className="text-[12px] text-teks-2">{k.r.jumlahNota} nota</span>
+                <span className="text-[12px] text-teks-2">{teksJumlahSisa(k.r)}</span>
               </span>
             ))}
           </span>
           {lama > 0 && (
             <span className="flex">
               <Badge varian="merah">
-                {lama} nota lewat {HARI_LAMA} hari
+                {lama} belum lunas lewat {HARI_LAMA} hari
               </Badge>
             </span>
           )}

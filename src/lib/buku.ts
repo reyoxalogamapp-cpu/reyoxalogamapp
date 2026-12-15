@@ -54,6 +54,19 @@ export interface RingkasanBulan {
   /** Saldo saya di penjual = uang usaha yang sudah di penjual (harta) */
   saldo_penjual_awal: number
   saldo_penjual_akhir: number
+  /**
+   * Hutang/piutang uang tanpa nota (0015). Kosong di data lama (sebelum 0015) = 0.
+   * Kas: uang dipinjamkan (keluar) / dipinjam (masuk) saat dicatat, lalu pembayarannya.
+   */
+  piutang_lain_keluar?: number
+  hutang_lain_masuk?: number
+  bayar_piutang_lain?: number
+  bayar_hutang_lain?: number
+  /** Posisi piutang tanpa nota (harta) dan hutang tanpa nota (kewajiban); hutang lama termasuk */
+  piutang_lain_awal?: number
+  piutang_lain_akhir?: number
+  hutang_lain_awal?: number
+  hutang_lain_akhir?: number
   modal_awal: number
   total_harta: number
   total_modal_laba: number
@@ -233,14 +246,17 @@ export interface BarisAngka {
   jumlah?: boolean
 }
 
+/** Angka opsional dari ringkasan (kunci baru 0015 tidak ada di data lama) */
+const nol = (x: number | undefined) => x ?? 0
+
 /**
- * Kas bulan ini (SPEC 7.3, 0012, 0013): uang yang benar-benar masuk/keluar. Nota ber-DP hanya
- * menghitung DP-nya; sisanya masuk kas saat dilunasi. Bagian nota yang dipotong saldo tidak
- * masuk kas lagi (uangnya sudah dihitung saat saldo dicatat). Baris pelunasan, saldo customer,
- * tambah modal, dan ambil uang hanya tampil bila ada.
+ * Kas bulan ini (SPEC 7.3, 0012, 0013, 0015): uang yang benar-benar masuk/keluar. Nota belum lunas
+ * hanya menghitung uang yang dibayar saat nota; sisanya masuk kas saat dilunasi. Bagian nota yang
+ * dipotong saldo tidak masuk kas lagi (uangnya sudah dihitung saat saldo dicatat). Baris pelunasan,
+ * saldo customer, hutang/piutang tanpa nota, tambah modal, dan ambil uang hanya tampil bila ada.
  */
 export function barisKas(r: RingkasanBulan): BarisAngka[] {
-  const ada = (nilai: number, b: BarisAngka) => (nilai ? [b] : [])
+  const ada = (nilai: number | undefined, b: BarisAngka) => (nilai ? [b] : [])
   return [
     { label: 'Kas awal bulan', nilai: r.kas_awal },
     { label: '+ Uang masuk dari nota jual', nilai: r.uang_jual, arah: 'plus' },
@@ -256,6 +272,10 @@ export function barisKas(r: RingkasanBulan): BarisAngka[] {
     ...ada(r.saldo_pembeli_kembali, { label: '− Saldo dikembalikan ke pembeli', nilai: r.saldo_pembeli_kembali, arah: 'minus' }),
     ...ada(r.saldo_penjual_keluar, { label: '− Saldo diberikan ke penjual', nilai: r.saldo_penjual_keluar, arah: 'minus' }),
     ...ada(r.saldo_penjual_kembali, { label: '+ Saldo dikembalikan penjual', nilai: r.saldo_penjual_kembali, arah: 'plus' }),
+    ...ada(r.piutang_lain_keluar, { label: '− Uang dipinjamkan (piutang)', nilai: nol(r.piutang_lain_keluar), arah: 'minus' }),
+    ...ada(r.bayar_piutang_lain, { label: '+ Piutang dibayar', nilai: nol(r.bayar_piutang_lain), arah: 'plus' }),
+    ...ada(r.hutang_lain_masuk, { label: '+ Uang dipinjam (hutang)', nilai: nol(r.hutang_lain_masuk), arah: 'plus' }),
+    ...ada(r.bayar_hutang_lain, { label: '− Hutang dibayar', nilai: nol(r.bayar_hutang_lain), arah: 'minus' }),
     ...ada(r.tambah_modal, { label: '+ Tambah modal', nilai: r.tambah_modal, arah: 'plus' }),
     ...ada(r.ambil_uang, { label: '− Ambil uang', nilai: r.ambil_uang, arah: 'minus' }),
     { label: 'Kas akhir', nilai: r.kas_akhir, jumlah: true },
@@ -265,6 +285,18 @@ export function barisKas(r: RingkasanBulan): BarisAngka[] {
 /** Ada sisa DP (belum lunas) di awal atau akhir bulan */
 export function adaSisaDp(r: Pick<RingkasanBulan, 'piutang_awal' | 'piutang_akhir' | 'hutang_awal' | 'hutang_akhir'>): boolean {
   return r.piutang_awal !== 0 || r.piutang_akhir !== 0 || r.hutang_awal !== 0 || r.hutang_akhir !== 0
+}
+
+/** Ada hutang/piutang tanpa nota di awal atau akhir bulan, atau bergerak bulan ini (0015) */
+export function adaHutangLain(
+  r: Pick<
+    RingkasanBulan,
+    'piutang_lain_awal' | 'piutang_lain_akhir' | 'hutang_lain_awal' | 'hutang_lain_akhir' | 'piutang_lain_keluar' | 'hutang_lain_masuk'
+  >,
+): boolean {
+  return [r.piutang_lain_awal, r.piutang_lain_akhir, r.hutang_lain_awal, r.hutang_lain_akhir, r.piutang_lain_keluar, r.hutang_lain_masuk].some(
+    (x) => nol(x) !== 0,
+  )
 }
 
 /** Ada saldo customer (pembeli atau di penjual) di awal atau akhir bulan, atau bergerak bulan ini */
@@ -279,19 +311,22 @@ export function adaSaldo(
   )
 }
 
-/** Ada kewajiban di neraca: sisa ke penjual atau saldo titipan pembeli */
-function adaKewajiban(r: Pick<RingkasanBulan, 'hutang_akhir' | 'saldo_pembeli_akhir'>): boolean {
-  return r.hutang_akhir !== 0 || r.saldo_pembeli_akhir !== 0
+type Kewajiban = Pick<RingkasanBulan, 'hutang_akhir' | 'saldo_pembeli_akhir' | 'hutang_lain_akhir'>
+
+/** Ada kewajiban di neraca: sisa ke penjual, saldo titipan pembeli, atau hutang tanpa nota */
+function adaKewajiban(r: Kewajiban): boolean {
+  return r.hutang_akhir !== 0 || r.saldo_pembeli_akhir !== 0 || nol(r.hutang_lain_akhir) !== 0
 }
 
 /** Judul bagian kanan neraca: "MODAL & LABA", atau "MODAL, LABA & HUTANG" bila ada hutang / titipan pembeli. */
-export function judulModalNeraca(r: Pick<RingkasanBulan, 'hutang_akhir' | 'saldo_pembeli_akhir'>): string {
+export function judulModalNeraca(r: Kewajiban): string {
   return adaKewajiban(r) ? 'MODAL, LABA & HUTANG' : 'MODAL & LABA'
 }
 
 /**
- * Neraca (SPEC 7.3, 0012, 0013):
- * Kas + Nilai stok + Piutang + Saldo di penjual = Modal awal + tambah − ambil + Laba + Hutang + Saldo pembeli.
+ * Neraca (SPEC 7.3, 0012, 0013, 0015):
+ * Kas + Nilai stok + Piutang + Saldo di penjual + Piutang tanpa nota
+ *   = Modal awal + tambah − ambil + Laba + Hutang + Saldo pembeli + Hutang tanpa nota.
  * Piutang, hutang, dan saldo customer hanya tampil bila ada.
  */
 export function barisNeraca(r: RingkasanBulan): { harta: BarisAngka[]; modal: BarisAngka[] } {
@@ -301,6 +336,7 @@ export function barisNeraca(r: RingkasanBulan): { harta: BarisAngka[]; modal: Ba
       { label: 'Nilai stok (HPP rata-rata)', nilai: r.nilai_stok_akhir },
       ...(r.piutang_akhir ? [{ label: 'Sisa belum dibayar pembeli', nilai: r.piutang_akhir }] : []),
       ...(r.saldo_penjual_akhir ? [{ label: 'Saldo saya di penjual', nilai: r.saldo_penjual_akhir }] : []),
+      ...(r.piutang_lain_akhir ? [{ label: 'Piutang tanpa nota', nilai: r.piutang_lain_akhir }] : []),
       { label: 'Total harta', nilai: r.total_harta, jumlah: true },
     ],
     modal: [
@@ -310,6 +346,7 @@ export function barisNeraca(r: RingkasanBulan): { harta: BarisAngka[]; modal: Ba
       { label: 'Laba bulan ini', nilai: r.laba },
       ...(r.hutang_akhir ? [{ label: 'Sisa belum dibayar ke penjual', nilai: r.hutang_akhir }] : []),
       ...(r.saldo_pembeli_akhir ? [{ label: 'Saldo titipan pembeli', nilai: r.saldo_pembeli_akhir }] : []),
+      ...(r.hutang_lain_akhir ? [{ label: 'Hutang tanpa nota', nilai: r.hutang_lain_akhir }] : []),
       { label: adaKewajiban(r) ? 'Total modal, laba & hutang' : 'Total modal & laba', nilai: r.total_modal_laba, jumlah: true },
     ],
   }

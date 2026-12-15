@@ -8,10 +8,12 @@ import {
   kelompokkanSisa,
   sisiSisa,
   sudahLama,
+  teksJumlahSisa,
   teksUmur,
   umurHari,
   type BarisSisa,
 } from './sisa'
+import type { BarisHutangPiutang } from './hutangPiutang'
 
 const nota = (isi: Partial<Parameters<typeof sisiSisa>[0]>) => ({
   jenis: 'jual',
@@ -85,11 +87,39 @@ describe('potongan saldo (0013, sama dengan view sisi_nota)', () => {
     expect(sisiSisa(n)).toEqual([{ pihak: 'penjual', tagihan: 4800000, potong: 2000000, tunai: 1000000, dilunasi: 0, sisa: 1800000 }])
   })
   it('DP di kertas: saldo tampil sebagai DP', () => {
+    expect(dpCetak(7245000, 0, 0)).toBe(0)
     expect(dpCetak(7245000, 0, 2000000)).toBe(2000000)
     expect(dpCetak(7245000, 5000000, 2245000)).toBe(5000000)
     expect(dpCetak(7245000, 5000000, 1000000)).toBe(6000000)
     expect(dpCetak(7245000, 5000000, 0)).toBe(5000000)
     expect(dpCetak(7245000, 7245000, 0)).toBe(7245000)
+  })
+})
+
+describe('tanda "Belum lunas" (0015, sama dengan bayar_tunai 4 argumen)', () => {
+  it('belum lunas tanpa uang: seluruh total jadi sisa', () => {
+    expect(bayarTunai(7245000, 0, 0, true)).toBe(0)
+    expect(sisiSisa(nota({ belum_lunas: true }))).toEqual([
+      { pihak: 'pembeli', tagihan: 7245000, potong: 0, tunai: 0, dilunasi: 0, sisa: 7245000 },
+    ])
+    expect(belumLunas(nota({ jenis: 'beli', total: 1464000, belum_lunas: true }))).toBe(true)
+  })
+  it('belum lunas dengan uang sebagian = sama seperti DP', () => {
+    expect(bayarTunai(7245000, 0, 2000000, true)).toBe(2000000)
+    expect(sisiSisa(nota({ dp: 2000000, belum_lunas: true }))[0].sisa).toBe(5245000)
+  })
+  it('tanda kosong (data/cache lama) = perilaku lama: DP 0 tanpa saldo = lunas', () => {
+    expect(sisiSisa(nota({ belum_lunas: undefined }))).toEqual([])
+    expect(sisiSisa(nota({ belum_lunas: false }))).toEqual([])
+  })
+  it('langsung: tanda per sisi', () => {
+    const n = nota({ jenis: 'langsung', total: 5040000, total_beli: 4800000, belum_lunas_beli: true })
+    expect(sisiSisa(n)).toEqual([{ pihak: 'penjual', tagihan: 4800000, potong: 0, tunai: 0, dilunasi: 0, sisa: 4800000 }])
+    const m = nota({ jenis: 'langsung', total: 5040000, total_beli: 4800000, belum_lunas: true })
+    expect(sisiSisa(m).map((s) => [s.pihak, s.sisa])).toEqual([['pembeli', 5040000]])
+  })
+  it('dibatalkan: tidak ada sisa', () => {
+    expect(sisiSisa(nota({ belum_lunas: true, status: 'batal' }))).toEqual([])
   })
 })
 
@@ -133,7 +163,47 @@ describe('kelompokkanSisa', () => {
       ['CV Maju Jaya', 4000000],
       ['Pabrik C', 2500000],
     ])
-    expect(r.customer[1].nota.map((n) => n.nota_id)).toEqual([1, 3])
+    expect(r.customer[1].item.map((i) => (i.jenis === 'nota' ? i.nota.nota_id : null))).toEqual([1, 3])
+    expect(r.jumlahCatatan).toBe(0)
+  })
+  it('catatan tanpa nota (0015) digabung per customer: piutang → pembeli, hutang → penjual', () => {
+    const h = (isi: Partial<BarisHutangPiutang> & Pick<BarisHutangPiutang, 'id' | 'arah' | 'sisa'>): BarisHutangPiutang => ({
+      customer_id: 1,
+      customer_nama: 'Pabrik C',
+      tanggal: '2026-12-03',
+      jumlah: 3000000,
+      lewat_kas: true,
+      keterangan: null,
+      dibuat_oleh: 'a@b.c',
+      dibuat_pada: '2026-12-03T03:00:00Z',
+      dibayar: 0,
+      ...isi,
+    })
+    const catatan = [
+      h({ id: 10, arah: 'piutang', sisa: 3000000 }),
+      h({ id: 11, arah: 'piutang', sisa: 0 }), // lunas: dilewati
+      h({ id: 12, arah: 'hutang', sisa: 750000, customer_id: 3, customer_nama: 'Pak Slamet', tanggal: '2026-11-20' }),
+    ]
+    const r = kelompokkanSisa(baris, 'pembeli', new Date('2026-12-15T03:00:00Z'), catatan)
+    expect(r).toMatchObject({ total: 9500000, jumlahNota: 3, jumlahCatatan: 1 })
+    // Pabrik C: 2.500.000 nota + 3.000.000 catatan → paling atas; urut tanggal (2 Des, 3 Des, 5 Des)
+    expect(r.customer.map((c) => [c.nama, c.total])).toEqual([
+      ['Pabrik C', 5500000],
+      ['CV Maju Jaya', 4000000],
+    ])
+    expect(r.customer[0].item.map((i) => i.kunci)).toEqual(['n-1-pembeli', 'h-10', 'n-3-pembeli'])
+    expect(r.customer[0].item[1].tanggal).toBe('2026-12-03T00:00:00+07:00')
+    const p = kelompokkanSisa(baris, 'penjual', new Date('2026-12-15T03:00:00Z'), catatan)
+    // nota 4 (1 Des) dan catatan 12 (20 Nov) sama-sama lewat 7 hari
+    expect(p).toMatchObject({ total: 1714000, jumlahNota: 1, jumlahCatatan: 1, lama: 2 })
+    expect(p.customer.map((c) => c.nama)).toEqual(['Pak Slamet'])
+    expect(p.customer[0].item.map((i) => i.kunci)).toEqual(['h-12', 'n-4-penjual'])
+  })
+  it('teks jumlah', () => {
+    expect(teksJumlahSisa({ jumlahNota: 2, jumlahCatatan: 0 })).toBe('2 nota')
+    expect(teksJumlahSisa({ jumlahNota: 0, jumlahCatatan: 1 })).toBe('1 catatan')
+    expect(teksJumlahSisa({ jumlahNota: 2, jumlahCatatan: 1 })).toBe('2 nota · 1 catatan')
+    expect(teksJumlahSisa({ jumlahNota: 0, jumlahCatatan: 0 })).toBe('0 nota')
   })
   it('pihak penjual terpisah', () => {
     const r = kelompokkanSisa(baris, 'penjual')

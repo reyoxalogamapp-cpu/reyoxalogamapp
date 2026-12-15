@@ -22,6 +22,8 @@ import { PengaturanKas } from './pages/pengaturan/KasAwal'
 import { PengaturanPenyimpanan } from './pages/pengaturan/Penyimpanan'
 import { PengaturanStokAwal } from './pages/pengaturan/StokAwal'
 import SisaBelumLunas from './pages/SisaBelumLunas'
+import CatatHutangPiutang from './pages/CatatHutangPiutang'
+import DetailHutangPiutang from './pages/DetailHutangPiutang'
 import CatatSaldo from './pages/CatatSaldo'
 import SaldoCustomer from './pages/SaldoCustomer'
 import SaldoDetail from './pages/SaldoDetail'
@@ -56,6 +58,8 @@ export const router = createBrowserRouter([
               { path: 'nota/:id', Component: NotaDetail, handle: { judul: 'Nota' } },
               { path: 'audit', Component: Audit, handle: { judul: 'Audit & keuntungan' } },
               { path: 'sisa', Component: SisaBelumLunas, handle: { judul: 'Hutang & piutang' } },
+              { path: 'sisa/catat', Component: CatatHutangPiutang, handle: { judul: 'Catat hutang/piutang' } },
+              { path: 'sisa/hp/:id', Component: DetailHutangPiutang, handle: { judul: 'Hutang & piutang' } },
               { path: 'saldo', Component: SaldoCustomer, handle: { judul: 'Saldo customer' } },
               { path: 'saldo/catat', Component: CatatSaldo, handle: { judul: 'Catat saldo' } },
               { path: 'saldo/:pihak/:id', Component: SaldoDetail, handle: { judul: 'Saldo customer' } },

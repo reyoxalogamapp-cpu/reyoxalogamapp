@@ -116,8 +116,10 @@ export function awalDariDraft(item: ItemAntrean, daftarCustomer: Customer[] | un
     baris,
     pembayaran: p.pembayaran === 'transfer' ? 'transfer' : 'tunai',
     catatan: typeof p.catatan === 'string' ? p.catatan : '',
-    bayar: isianDariNilai(nota.total, angka(p.potong_saldo), angka(p.dp)),
-    bayarBeli: langsung ? isianDariNilai(nota.totalBeli, angka(p.potong_saldo_beli), angka(p.dp_beli)) : isianDariNilai(0, 0, 0),
+    bayar: isianDariNilai(nota.total, angka(p.potong_saldo), angka(p.dp), p.belum_lunas === true),
+    bayarBeli: langsung
+      ? isianDariNilai(nota.totalBeli, angka(p.potong_saldo_beli), angka(p.dp_beli), p.belum_lunas_beli === true)
+      : isianDariNilai(0, 0, 0),
   }
 }
 

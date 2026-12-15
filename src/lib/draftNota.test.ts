@@ -79,7 +79,27 @@ describe('Ubah & kirim ulang: isi form dari draft', () => {
     expect(a.pembayaran).toBe('transfer')
     expect(a.catatan).toBe('ambil besok')
     expect(a.bayar).toEqual({ potong: 300_000, lunas: false, dp: 200_000 })
-    expect(nilaiBayar(1_000_000, a.bayar)).toEqual({ potong: 300_000, dp: 200_000 })
+    expect(nilaiBayar(1_000_000, a.bayar)).toEqual({ potong: 300_000, dp: 200_000, belum: true })
+  })
+
+  it('belum lunas tanpa uang sama sekali (0015) tetap belum lunas saat dibuka lagi', () => {
+    const d = draft({
+      jenis: 'beli',
+      penjual_id: 7,
+      pembeli_id: null,
+      pembayaran: 'tunai',
+      catatan: null,
+      dp: 0,
+      potong_saldo: 0,
+      belum_lunas: true,
+      items: [{ barang_id: 2, kotor_kg: 10, potongan_kg: 0, harga: 100_000 }],
+    })
+    const a = awalDariDraft(d, [cust(7, 'Pak Imam')])!
+    expect(a.bayar).toEqual({ potong: null, lunas: false, dp: null })
+    expect(nilaiBayar(1_000_000, a.bayar)).toEqual({ potong: 0, dp: 0, belum: true })
+    // draft yang sama tanpa tanda = lunas
+    const lunas = awalDariDraft(draft({ ...(d.payload as Record<string, unknown>), belum_lunas: undefined }), [cust(7, 'Pak Imam')])!
+    expect(lunas.bayar).toEqual({ potong: null, lunas: true, dp: null })
   })
 
   it('transaksi langsung: dua sisi, harga beli, customer belum dimuat → nama dari draft, nama baru → sementara', () => {
@@ -110,7 +130,7 @@ describe('Ubah & kirim ulang: isi form dari draft', () => {
     expect(a.bayar).toEqual({ potong: null, lunas: true, dp: null })
     // potong 100.000 + sisa 700.000 dibayar sekarang = lunas
     expect(a.bayarBeli).toEqual({ potong: 100_000, lunas: true, dp: null })
-    expect(nilaiBayar(800_000, a.bayarBeli)).toEqual({ potong: 100_000, dp: 700_000 })
+    expect(nilaiBayar(800_000, a.bayarBeli)).toEqual({ potong: 100_000, dp: 700_000, belum: false })
   })
 
   it('bukan nota → null', () => {

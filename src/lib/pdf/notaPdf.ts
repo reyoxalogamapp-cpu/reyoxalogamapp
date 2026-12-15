@@ -119,7 +119,7 @@ export async function buatPdfNota(dok: DokumenNota, usaha: DataUsaha): Promise<F
   let y = yAkhirTabel(k) + 10
 
   // Ruang untuk terbilang, total (+ DP & sisa), tanda tangan (± 75–90 mm); bila kurang, pindah halaman.
-  if (y > TINGGI - M - 78 - (dok.dp > 0 ? 15 : 0)) {
+  if (y > TINGGI - M - 78 - (dok.dp > 0 || dok.belumLunas ? 15 : 0)) {
     doc.addPage()
     y = M
   }
@@ -151,8 +151,8 @@ export async function buatPdfNota(dok: DokumenNota, usaha: DataUsaha): Promise<F
   huruf(16, 'xb')
   doc.text(rupiah(dok.total), KANAN, y + 11, { align: 'right' })
   let yKanan = y + 16
-  if (dok.dp > 0) {
-    // DP hanya keterangan di nota: total − DP = sisa
+  if (dok.dp > 0 || dok.belumLunas) {
+    // DP hanya keterangan di nota: total − DP = sisa (belum lunas tanpa DP: DP Rp 0, SISA = total)
     huruf(10)
     doc.text('DP (uang muka)', xTotal, y + 18)
     huruf(10, 'bold')

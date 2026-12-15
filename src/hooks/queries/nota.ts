@@ -13,10 +13,17 @@ export interface IsiSimpanNota {
   pembeli_id: number | null
   pembayaran: 'tunai' | 'transfer'
   catatan: string | null
-  /** DP (uang muka), Rupiah bulat; 0 = tanpa DP (lunas). Kas menghitung DP; sisanya belum lunas. */
+  /**
+   * Uang yang dibayar saat nota, Rupiah bulat. Tanpa tanda belum lunas: 0 = lunas, > 0 = DP (sisanya belum lunas).
+   * Dengan belum_lunas (0015): uang yang dibayar sekarang, boleh 0.
+   */
   dp: number
   /** Khusus langsung: DP ke penjual */
   dp_beli?: number
+  /** 0015: dipilih "Belum lunas" (sisi utama; langsung: sisi pembeli) */
+  belum_lunas?: boolean
+  /** 0015: langsung, sisi penjual dipilih "Belum lunas" */
+  belum_lunas_beli?: boolean
   /** Dipotong dari saldo customer (0013): jual/beli/langsung sisi pembeli; langsung sisi penjual */
   potong_saldo?: number
   potong_saldo_beli?: number

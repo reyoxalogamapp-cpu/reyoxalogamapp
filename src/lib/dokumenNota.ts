@@ -7,7 +7,7 @@
  * Untung tidak pernah ada di dokumen mana pun.
  */
 import type { JenisNota } from './hitung'
-import { dpCetak } from './sisa'
+import { bayarTunai, dpCetak } from './sisa'
 
 interface Pihak {
   nama: string
@@ -31,6 +31,9 @@ export interface NotaTersimpan {
   /** Dipotong dari saldo customer (0013); di kertas tampil sebagai DP */
   potong_saldo: number
   potong_saldo_beli: number
+  /** 0015: dipilih "Belum lunas" saat nota (kosong di data lama = false) */
+  belum_lunas?: boolean
+  belum_lunas_beli?: boolean
   penjual: Pihak | null
   pembeli: Pihak | null
   nota_item: {
@@ -70,6 +73,8 @@ export interface DokumenNota {
   total: number
   /** DP (uang muka) untuk pihak penerima dokumen ini; 0 = tanpa DP. Sisa = total − DP. */
   dp: number
+  /** Tidak lunas saat nota dibuat: baris DP & SISA tetap dicetak walau DP 0 (hutang penuh) */
+  belumLunas: boolean
   batal: boolean
   /** "NB-0012_Pak-Slamet.pdf" (SPEC 9) */
   namaFile: string
@@ -90,6 +95,10 @@ export function dokumenNota(n: NotaTersimpan, dicatatOleh: string, sisi: SisiNot
   const pakaiHargaBeli = jenis === 'langsung' && sisi === 'beli'
   const pihak = untukPenjual ? n.penjual : n.pembeli
   const nama = pihak?.nama ?? null
+  const tagihan = pakaiHargaBeli ? n.total_beli : n.total
+  const potong = pakaiHargaBeli ? n.potong_saldo_beli : n.potong_saldo
+  const dp = pakaiHargaBeli ? n.dp_beli : n.dp
+  const belum = (pakaiHargaBeli ? n.belum_lunas_beli : n.belum_lunas) ?? false
 
   const baris = [...n.nota_item]
     .sort((a, b) => a.urut - b.urut)
@@ -115,9 +124,10 @@ export function dokumenNota(n: NotaTersimpan, dicatatOleh: string, sisi: SisiNot
     dicatatOleh,
     baris,
     totalBerat: n.total_berat,
-    total: pakaiHargaBeli ? n.total_beli : n.total,
+    total: tagihan,
     // Potongan saldo tampil sebagai DP (keputusan owner 2026-12-09)
-    dp: pakaiHargaBeli ? dpCetak(n.total_beli, n.potong_saldo_beli, n.dp_beli) : dpCetak(n.total, n.potong_saldo, n.dp),
+    dp: dpCetak(tagihan, potong, dp),
+    belumLunas: tagihan - potong - bayarTunai(tagihan, potong, dp, belum) > 0,
     batal: n.status === 'batal',
     namaFile: `${n.nomor}_${namaUntukFile(nama ?? 'customer')}.pdf`,
     teksBagikan: `Nota ${n.nomor} dari Reyoxa Logam`,

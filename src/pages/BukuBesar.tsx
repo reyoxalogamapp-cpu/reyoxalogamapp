@@ -20,6 +20,7 @@ import {
 } from '../hooks/queries/buku'
 import { usePengaturan } from '../hooks/queries/pengaturan'
 import {
+  adaHutangLain,
   adaSaldo,
   adaSisaDp,
   barisKas,
@@ -552,9 +553,17 @@ function TabKas({
           ))}
           {adaSisaDp(r) && (
             <p className="m-0 mt-1 mb-2 text-[12px] leading-normal text-teks-2">
-              Nota ber-DP: kas hanya menghitung DP. Sisanya masuk/keluar kas saat dilunasi.{' '}
+              Nota belum lunas: kas hanya menghitung uang yang dibayar saat nota. Sisanya masuk/keluar kas saat dilunasi.{' '}
               <Link to="/sisa" className="font-bold text-emas-tua underline underline-offset-4">
                 Lihat yang belum lunas
+              </Link>
+            </p>
+          )}
+          {adaHutangLain(r) && (
+            <p className="m-0 mt-1 mb-2 text-[12px] leading-normal text-teks-2">
+              Hutang/piutang tanpa nota: kas berubah saat uangnya dipinjam/dipinjamkan dan saat dibayar. Hutang lama tidak mengubah kas.{' '}
+              <Link to="/sisa" className="font-bold text-emas-tua underline underline-offset-4">
+                Lihat hutang &amp; piutang
               </Link>
             </p>
           )}

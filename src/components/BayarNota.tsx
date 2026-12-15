@@ -18,20 +18,21 @@ interface Props {
 }
 
 /**
- * Pembayaran satu sisi nota (0012 + 0013):
+ * Pembayaran satu sisi nota (0012, 0013, 0015):
  * - customer punya saldo → isian "Potong dari saldo" + tombol "Pakai Rp …" (dipilih manual);
- * - dengan saldo & masih ada sisa → pilih "Dibayar sekarang" (lunas) atau "Belum lunas" + uang yang dibayar;
- * - tanpa saldo → DP seperti biasa (kosong = lunas).
+ * - tombol Lunas / Belum lunas. Belum lunas → isian "Dibayar sekarang" (boleh kosong = belum bayar
+ *   sama sekali); sisanya tercatat sebagai hutang/piutang nota.
  */
 export function BayarSisi({ id, pihak, judul, tagihan, nama, saldo, nilai, onUbah }: Props) {
   const potong = nilai.potong ?? 0
   const pakai = Math.min(saldo, tagihan)
   const h = hasilBayar(tagihan, nilai)
-  const labelDp = pihak === 'penjual' ? 'DP ke penjual (Rp)' : 'DP dari pembeli (Rp)'
+  const lunasDenganSaldo = potong > 0 && potong >= tagihan && tagihan > 0
+  const sisaSetelahSaldo = Math.max(tagihan - potong, 0)
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {judul && <span className="text-[12px] font-bold text-teks-2">{judul}</span>}
+      {judul && <span className="text-[13px] font-extrabold text-teks">{judul}</span>}
       {saldo > 0 && (
         <div className="flex flex-col gap-1.5 rounded-[8px] border border-krem-garis bg-krem px-3 py-2.5">
           <span className="text-[13px] font-semibold text-emas-gelap">
@@ -62,10 +63,20 @@ export function BayarSisi({ id, pihak, judul, tagihan, nama, saldo, nilai, onUba
         </div>
       )}
 
-      {potong > 0 && tagihan > potong ? (
+      {lunasDenganSaldo ? (
+        <p className="m-0 text-[13px] font-bold text-hijau">Lunas dengan saldo</p>
+      ) : (
         <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
           <legend className="mb-1.5 p-0 text-[13px] font-semibold text-teks-2">
-            Sisa setelah saldo <span className="tabular-nums">{rupiah(tagihan - potong)}</span>
+            {potong > 0 ? (
+              <>
+                Sisa setelah saldo <span className="tabular-nums">{rupiah(sisaSetelahSaldo)}</span>
+              </>
+            ) : pihak === 'penjual' ? (
+              'Bayar ke penjual'
+            ) : (
+              'Pembayaran dari pembeli'
+            )}
           </legend>
           <div className="grid grid-cols-2 gap-2">
             {([true, false] as const).map((lunas) => (
@@ -75,12 +86,12 @@ export function BayarSisi({ id, pihak, judul, tagihan, nama, saldo, nilai, onUba
               >
                 <input
                   type="radio"
-                  name={`${id}-sisa`}
+                  name={`${id}-lunas`}
                   checked={nilai.lunas === lunas}
                   onChange={() => onUbah({ ...nilai, lunas })}
                   className="sr-only"
                 />
-                {lunas ? 'Dibayar sekarang' : 'Belum lunas'}
+                {lunas ? 'Lunas' : 'Belum lunas'}
               </label>
             ))}
           </div>
@@ -96,36 +107,21 @@ export function BayarSisi({ id, pihak, judul, tagihan, nama, saldo, nilai, onUba
             />
           )}
         </fieldset>
-      ) : potong === 0 ? (
-        <AngkaInput
-          id={id}
-          label={labelDp}
-          jenis="rp"
-          nilai={nilai.dp}
-          onUbah={(n) => onUbah({ ...nilai, dp: n })}
-          satuan={false}
-          placeholder="0"
-          keterangan={
-            (nilai.dp ?? 0) > 0 ? (
-              <span className="text-[12px] font-semibold text-teks-2 tabular-nums">Sisa {rupiah(Math.max(tagihan - (nilai.dp ?? 0), 0))}</span>
-            ) : undefined
-          }
-        />
-      ) : null}
+      )}
 
-      {potong > 0 && tagihan > 0 && potong <= tagihan && (
+      {tagihan > 0 && h.sisa > 0 && (
         <p className="m-0 text-[12px] font-semibold text-teks-2 tabular-nums">
-          {h.sisa > 0 ? (
+          {potong > 0 && (
             <>
-              Saldo <Uang n={h.potong} /> · dibayar <Uang n={h.tunai} /> · belum lunas <Uang n={h.sisa} />
+              Saldo <Uang n={h.potong} /> ·{' '}
             </>
-          ) : h.tunai > 0 ? (
-            <>
-              Saldo <Uang n={h.potong} /> + dibayar <Uang n={h.tunai} /> = lunas
-            </>
-          ) : (
-            'Lunas dengan saldo'
           )}
+          dibayar <Uang n={h.tunai} /> · belum lunas <strong className="whitespace-nowrap text-emas-gelap">{rupiah(h.sisa)}</strong>
+        </p>
+      )}
+      {tagihan > 0 && h.sisa === 0 && potong > 0 && h.tunai > 0 && (
+        <p className="m-0 text-[12px] font-semibold text-teks-2 tabular-nums">
+          Saldo <Uang n={h.potong} /> + dibayar <Uang n={h.tunai} /> = lunas
         </p>
       )}
     </div>

@@ -5,7 +5,7 @@
  * Saldo = setoran + saldo lama − dikembalikan − dipakai nota − dipakai melunasi sisa.
  * Aturan & pesan sama dengan simpan_saldo / simpan_nota / simpan_pelunasan di database.
  */
-import type { PihakSisa } from './sisa'
+import { bayarTunai, type PihakSisa } from './sisa'
 
 export type PihakSaldo = PihakSisa
 export type JenisSaldo = 'setor' | 'kembali' | 'awal'
@@ -104,53 +104,75 @@ export function pesanSaldoKurang(pihak: PihakSaldo): string {
 
 // ------------------------------------------------------------- pembayaran satu sisi nota
 
-/** Isian pembayaran satu sisi di form nota */
+/**
+ * Isian pembayaran satu sisi di form nota (0012, 0013, 0015):
+ * - Lunas: dibayar penuh sekarang (setelah potongan saldo bila ada).
+ * - Belum lunas: `dp` = uang yang dibayar sekarang (kosong = belum bayar sama sekali);
+ *   sisanya tercatat sebagai hutang/piutang nota dan dilunasi dari halaman nota.
+ */
 export interface IsianBayar {
   /** Potong dari saldo (kosong = tidak memakai saldo) */
   potong: number | null
-  /** Dengan saldo: sisa setelah saldo dibayar sekarang (true) atau belum lunas (false) */
+  /** true = Lunas, false = Belum lunas */
   lunas: boolean
-  /** Tanpa saldo: DP (kosong = lunas). Dengan saldo & belum lunas: uang yang dibayar sekarang. */
+  /** Belum lunas: uang yang dibayar sekarang (kosong = 0) */
   dp: number | null
 }
 
 export const BAYAR_KOSONG: IsianBayar = { potong: null, lunas: true, dp: null }
 
-/** Nilai yang dikirim ke simpan_nota untuk satu sisi: potong_saldo & dp */
-export function nilaiBayar(tagihan: number, b: IsianBayar): { potong: number; dp: number } {
-  const potong = Math.max(b.potong ?? 0, 0)
-  if (potong === 0) return { potong: 0, dp: b.dp ?? 0 }
-  if (potong >= tagihan) return { potong, dp: 0 }
-  return { potong, dp: b.lunas ? tagihan - potong : (b.dp ?? 0) }
+/** Nilai satu sisi yang dikirim ke simpan_nota */
+export interface NilaiBayar {
+  potong: number
+  dp: number
+  /** belum_lunas / belum_lunas_beli */
+  belum: boolean
 }
 
 /**
- * Kebalikan nilaiBayar: isian form dari potong_saldo & dp yang tersimpan (draft nota yang
- * dibuka lagi lewat "Ubah & kirim ulang"). nilaiBayar(tagihan, hasilnya) = { potong, dp }.
+ * Nilai yang dikirim ke simpan_nota untuk satu sisi: potong_saldo, dp, dan tanda belum lunas.
+ * Lunas tanpa saldo = dp 0 (bentuk lunas sejak 0012); lunas dengan saldo = dp sisa setelah saldo.
  */
-export function isianDariNilai(tagihan: number, potong: number, dp: number): IsianBayar {
-  if (potong <= 0) return { potong: null, lunas: true, dp: dp > 0 ? dp : null }
-  if (potong >= tagihan || dp === tagihan - potong) return { potong, lunas: true, dp: null }
+export function nilaiBayar(tagihan: number, b: IsianBayar): NilaiBayar {
+  const potong = Math.max(b.potong ?? 0, 0)
+  if (b.lunas || potong >= tagihan) return { potong, dp: potong === 0 || potong >= tagihan ? 0 : tagihan - potong, belum: false }
+  return { potong, dp: Math.max(b.dp ?? 0, 0), belum: true }
+}
+
+/**
+ * Kebalikan nilaiBayar: isian form dari nilai yang tersimpan (draft nota yang dibuka lagi lewat
+ * "Ubah & kirim ulang"). Draft lama tanpa tanda belum lunas: DP > 0 = belum lunas.
+ */
+export function isianDariNilai(tagihan: number, potong: number, dp: number, belum = false): IsianBayar {
+  const p = potong > 0 ? potong : null
+  if (potong >= tagihan && potong > 0) return { potong: p, lunas: true, dp: null }
+  if (belum) return { potong: p, lunas: false, dp: dp > 0 ? dp : null }
+  if (potong <= 0) return dp > 0 ? { potong: null, lunas: false, dp } : BAYAR_KOSONG
+  if (dp === tagihan - potong) return { potong, lunas: true, dp: null }
   return { potong, lunas: false, dp: dp > 0 ? dp : null }
 }
 
 /** Uang saat nota & sisa belum lunas untuk satu sisi (tanpa pelunasan) */
 export function hasilBayar(tagihan: number, b: IsianBayar): { potong: number; tunai: number; sisa: number } {
-  const { potong, dp } = nilaiBayar(tagihan, b)
-  const tunai = potong === 0 && dp === 0 ? tagihan : dp
+  const { potong, dp, belum } = nilaiBayar(tagihan, b)
+  const tunai = bayarTunai(tagihan, potong, dp, belum)
   return { potong, tunai, sisa: tagihan - potong - tunai }
 }
 
+/** Pesan "Belum lunas" yang dibayar penuh (sama dengan simpan_nota) */
+export const PESAN_BELUM_LUNAS_PENUH = 'Belum lunas: uang yang dibayar sekarang harus kurang dari total. Pilih Lunas bila dibayar penuh.'
+
 /**
- * Pesan bila pembayaran satu sisi belum sah, atau null. DP tanpa saldo diperiksa cekDp (hitung.ts).
- * Aturan sama dengan simpan_nota: potongan ≤ saldo, potongan + DP ≤ total.
+ * Pesan bila pembayaran satu sisi belum sah, atau null.
+ * Aturan sama dengan simpan_nota: potongan ≤ saldo dan ≤ total; belum lunas harus menyisakan tagihan.
  */
 export function cekBayar(pihak: PihakSaldo, tagihan: number, b: IsianBayar, saldo: number): string | null {
   const potong = b.potong ?? 0
-  if (potong < 0 || (b.dp ?? 0) < 0) return 'Potongan saldo tidak boleh minus'
-  if (potong === 0) return null
-  if (potong > saldo) return pesanSaldoKurang(pihak)
-  if (potong > tagihan) return 'Potongan saldo tidak boleh lebih dari total nota'
-  if (!b.lunas && potong + (b.dp ?? 0) > tagihan) return 'Potongan saldo ditambah DP tidak boleh lebih dari total nota'
+  if (potong < 0 || (b.dp ?? 0) < 0) return 'Uang tidak boleh minus'
+  if (potong > 0) {
+    if (potong > saldo) return pesanSaldoKurang(pihak)
+    if (potong > tagihan) return 'Potongan saldo tidak boleh lebih dari total nota'
+  }
+  if (!b.lunas && potong < tagihan && potong + (b.dp ?? 0) >= tagihan) return PESAN_BELUM_LUNAS_PENUH
   return null
 }

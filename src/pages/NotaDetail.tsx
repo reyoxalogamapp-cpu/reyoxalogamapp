@@ -227,19 +227,18 @@ function InfoNota({ n, pencatat, owner }: { n: Nota; pencatat: string; owner: bo
   baris.push(['Pembayaran', n.pembayaran === 'transfer' ? 'Transfer' : 'Tunai'])
   baris.push(['Dicatat oleh', pencatat])
   baris.push(['Berat bersih', `${angkaKg(n.total_berat)} kg`])
-  // DP & potongan saldo: kas menghitung uang saat nota; sisa (total − saldo − DP − pelunasan) belum lunas
-  // sampai dilunasi (lib/sisa.ts). Nota batal: ditampilkan seperti saat nota dibuat.
+  // DP, potongan saldo & "Belum lunas" (0015): kas menghitung uang saat nota; sisa (total − saldo − uang
+  // saat nota − pelunasan) belum lunas sampai dilunasi (lib/sisa.ts). Nota batal: seperti saat nota dibuat.
   const sisi = sisiSisa(n, n.pelunasan)
-  const dp = (pihak: PihakSisa, nilai: number, total: number, potong: number) => {
-    if (nilai <= 0 && potong <= 0) return
+  const dp = (pihak: PihakSisa, nilai: number, total: number, potong: number, belum: boolean) => {
+    if (nilai <= 0 && potong <= 0 && !belum) return
     const arah = ARAH_PIHAK[pihak]
     const s = sisi.find((x) => x.pihak === pihak)
-    if (potong > 0) {
-      baris.push([`Potong ${NAMA_SALDO[pihak].toLowerCase()}`, rupiah(potong)])
-      baris.push([`Dibayar ${arah} saat nota`, rupiah(bayarTunai(total, potong, nilai))])
-    } else baris.push([`DP ${arah}`, rupiah(nilai)])
+    if (potong > 0) baris.push([`Potong ${NAMA_SALDO[pihak].toLowerCase()}`, rupiah(potong)])
+    if (potong > 0 || belum) baris.push([`Dibayar ${arah} saat nota`, rupiah(bayarTunai(total, potong, nilai, belum))])
+    else baris.push([`DP ${arah}`, rupiah(nilai)])
     if (!s) {
-      const sisaAwal = total - potong - bayarTunai(total, potong, nilai)
+      const sisaAwal = total - potong - bayarTunai(total, potong, nilai, belum)
       baris.push([`Sisa ${arah}`, sisaAwal > 0 ? rupiah(sisaAwal) : <span className="text-hijau">Lunas</span>])
     } else {
       if (s.dilunasi > 0) baris.push([`Pelunasan ${arah}`, rupiah(s.dilunasi)])
@@ -248,13 +247,13 @@ function InfoNota({ n, pencatat, owner }: { n: Nota; pencatat: string; owner: bo
   }
   if (jenis === 'langsung') {
     baris.push(['Tagih ke pembeli', rupiah(n.total)])
-    dp('pembeli', n.dp, n.total, n.potong_saldo)
+    dp('pembeli', n.dp, n.total, n.potong_saldo, n.belum_lunas)
     baris.push(['Bayar ke penjual', rupiah(n.total_beli)])
-    dp('penjual', n.dp_beli, n.total_beli, n.potong_saldo_beli)
+    dp('penjual', n.dp_beli, n.total_beli, n.potong_saldo_beli, n.belum_lunas_beli)
     if (owner) baris.push(['Untung', <span className="text-hijau">{rupiah(n.untung)}</span>])
   } else {
     baris.push(['Total', rupiah(n.total)])
-    dp(jenis === 'beli' ? 'penjual' : 'pembeli', n.dp, n.total, n.potong_saldo)
+    dp(jenis === 'beli' ? 'penjual' : 'pembeli', n.dp, n.total, n.potong_saldo, n.belum_lunas)
   }
   if (n.catatan) baris.push(['Catatan', n.catatan])
   const belumLunas = sisi.some((s) => s.sisa > 0)
@@ -294,8 +293,8 @@ const JUDUL_PELUNASAN: Record<PihakSisa, string> = {
 }
 
 /**
- * Pelunasan sisa DP (0012): sisa tiap pihak, riwayat pelunasan, tombol catat (owner & admin),
- * hapus pelunasan yang salah (owner). Hanya untuk nota aktif yang memakai DP.
+ * Pelunasan (0012; nota belum lunas 0015): sisa tiap pihak, riwayat pelunasan, tombol catat
+ * (owner & admin), hapus pelunasan yang salah (owner). Hanya untuk nota aktif yang tidak lunas saat nota.
  */
 function PelunasanNota({ n, owner, namaPengguna }: { n: Nota; owner: boolean; namaPengguna: (email: string) => string }) {
   const hapus = useHapusPelunasan()
@@ -308,7 +307,7 @@ function PelunasanNota({ n, owner, namaPengguna }: { n: Nota; owner: boolean; na
   return (
     <section aria-labelledby="judul-pelunasan" className="flex flex-col gap-2 rounded-kartu border border-garis bg-putih p-4 shadow-tipis">
       <h2 id="judul-pelunasan" className="m-0 text-[15px] font-extrabold">
-        Pelunasan sisa DP
+        Pelunasan
       </h2>
       <p className="m-0 text-[12px] text-teks-2">
         Sisa yang dibayar belakangan masuk/keluar kas pada tanggal pelunasan; yang dibayar dari saldo tidak mengubah kas. Nota cetak tidak berubah.
@@ -607,7 +606,9 @@ function DialogBatal({ n, buka, onTutup, onBerhasil }: { n: Nota; buka: boolean;
             Stok dikembalikan seperti sebelum nota ini. Nota tetap tersimpan dengan cap <strong className="text-merah">DIBATALKAN</strong> dan
             tidak bisa diaktifkan lagi.
           </p>
-          {(n.dp > 0 || n.dp_beli > 0) && <p className="m-0">DP dan pelunasan nota ini tidak dihitung lagi di kas.</p>}
+          {(n.dp > 0 || n.dp_beli > 0 || n.pelunasan.length > 0) && (
+            <p className="m-0">Uang yang dibayar saat nota dan pelunasannya tidak dihitung lagi di kas.</p>
+          )}
           {(n.potong_saldo > 0 || n.potong_saldo_beli > 0 || n.pelunasan.some((p) => p.dari_saldo)) && (
             <p className="m-0">Saldo customer yang dipakai nota ini dikembalikan.</p>
           )}

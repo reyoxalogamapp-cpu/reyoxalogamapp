@@ -27,7 +27,6 @@ import { angka, angkaKg, rupiah } from '../lib/format'
 import { pesanGalatData } from '../lib/galatData'
 import {
   beratBersih,
-  cekDp,
   hitungNota,
   hppKeluar,
   hppRata,
@@ -275,13 +274,9 @@ function FormNota({
   const saldoUtama = saldoDari(daftarSaldo, (jenis === 'beli' ? penjual : pembeli)?.id, pihakUtama)
   const saldoBeli = langsung ? saldoDari(daftarSaldo, penjual?.id, 'penjual') : 0
   const nilai = nilaiBayar(nota.total, bayar)
-  const nilaiBeli = langsung ? nilaiBayar(nota.totalBeli, bayarBeli) : { potong: 0, dp: 0 }
-  const dpBiasa = nilai.potong === 0 ? nilai.dp : 0
-  const dpBiasaBeli = nilaiBeli.potong === 0 ? nilaiBeli.dp : 0
+  const nilaiBeli = langsung ? nilaiBayar(nota.totalBeli, bayarBeli) : { potong: 0, dp: 0, belum: false }
   const galatDp =
-    cekBayar(pihakUtama, nota.total, bayar, saldoUtama) ??
-    (langsung ? cekBayar('penjual', nota.totalBeli, bayarBeli, saldoBeli) : null) ??
-    (dpBiasa > 0 || dpBiasaBeli > 0 ? cekDp(jenis, dpBiasa, nota.total, dpBiasaBeli, nota.totalBeli) : null)
+    cekBayar(pihakUtama, nota.total, bayar, saldoUtama) ?? (langsung ? cekBayar('penjual', nota.totalBeli, bayarBeli, saldoBeli) : null)
 
   /** Ganti customer: potongan saldo sisi itu dikosongkan (saldonya bisa berbeda). */
   function pilihPenjual(c: Customer) {
@@ -439,7 +434,8 @@ function FormNota({
         catatan: catatan.trim() || null,
         dp: nilai.dp,
         potong_saldo: nilai.potong,
-        ...(langsung ? { dp_beli: nilaiBeli.dp, potong_saldo_beli: nilaiBeli.potong } : {}),
+        belum_lunas: nilai.belum,
+        ...(langsung ? { dp_beli: nilaiBeli.dp, potong_saldo_beli: nilaiBeli.potong, belum_lunas_beli: nilaiBeli.belum } : {}),
         items: baris.map((r) => ({
           barang_id: r.barangId,
           kotor_kg: r.kotor,
@@ -471,7 +467,8 @@ function FormNota({
 
   const kepada = jenis === 'beli' ? penjual : pembeli
   const dpKertas = galatDp ? 0 : dpCetak(nota.total, nilai.potong, nilai.dp)
-  const ringkas = `${langsung ? 'Untung · ' : ''}${baris.length} barang · ${angkaKg(nota.totalBerat)} kg${!langsung && dpKertas > 0 ? ` · DP ${angka(dpKertas)}` : ''}`
+  const ringkasBayar = langsung ? '' : nilai.belum && !galatDp ? ' · belum lunas' : dpKertas > 0 ? ` · DP ${angka(dpKertas)}` : ''
+  const ringkas = `${langsung ? 'Untung · ' : ''}${baris.length} barang · ${angkaKg(nota.totalBerat)} kg${ringkasBayar}`
   const totalLabel = langsung ? rupiah(nota.untung ?? 0) : rupiah(nota.total)
   const teksSimpan = simpanNota.isPending ? 'Menyimpan…' : langsung ? 'Simpan 2 Nota' : 'Simpan Nota'
   const sibuk = simpanNota.isPending || simpanNota.isSuccess
@@ -700,13 +697,13 @@ function FormNota({
           )}
         </section>
 
-        <section aria-label="Pembayaran (DP & saldo)" className="flex flex-col gap-2 rounded-kartu bg-putih p-3.5 tablet:p-4">
+        <section aria-label="Pembayaran" className="flex flex-col gap-2 rounded-kartu bg-putih p-3.5 tablet:p-4">
           {langsung ? (
-            <div className={`grid gap-2.5 ${saldoUtama > 0 || saldoBeli > 0 ? 'grid-cols-1 gap-3.5' : 'grid-cols-2'}`}>
+            <div className="grid grid-cols-1 gap-3.5">
               <BayarSisi
                 id="dp-pembeli"
                 pihak="pembeli"
-                judul={saldoUtama > 0 || saldoBeli > 0 ? 'Dari pembeli' : undefined}
+                judul="Dari pembeli"
                 tagihan={nota.total}
                 nama={pembeli?.nama ?? null}
                 saldo={saldoUtama}
@@ -719,7 +716,7 @@ function FormNota({
               <BayarSisi
                 id="dp-penjual"
                 pihak="penjual"
-                judul={saldoUtama > 0 || saldoBeli > 0 ? 'Ke penjual' : undefined}
+                judul="Ke penjual"
                 tagihan={nota.totalBeli}
                 nama={penjual?.nama ?? null}
                 saldo={saldoBeli}
@@ -750,10 +747,9 @@ function FormNota({
             </p>
           ) : (
             <p className="m-0 text-[12px] text-teks-2">
-              {saldoUtama > 0 || saldoBeli > 0
-                ? 'Potongan saldo ditambah uang yang dibayar tercetak sebagai DP di nota. Sisa yang belum lunas dilunasi dari halaman nota.' +
-                  (langsung && (saldoUtama === 0 || saldoBeli === 0) ? ' Isian DP tanpa saldo: kosong = lunas.' : '')
-                : 'DP kosong = lunas. Bila diisi, kas hanya menghitung DP; sisanya tercatat belum lunas dan dilunasi dari halaman nota.'}
+              Belum lunas: kas hanya menghitung uang yang dibayar sekarang; sisanya masuk Hutang &amp; piutang dan dilunasi dari
+              halaman nota.
+              {saldoUtama > 0 || saldoBeli > 0 ? ' Potongan saldo ditambah uang yang dibayar tercetak sebagai DP di nota.' : ''}
             </p>
           )}
         </section>
@@ -838,6 +834,7 @@ function FormNota({
             totalBerat={nota.totalBerat}
             total={nota.total}
             dp={dpKertas}
+            belumLunas={!galatDp && nilai.belum}
           />
         </div>
         {langsung && (
