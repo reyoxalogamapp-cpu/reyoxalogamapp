@@ -165,3 +165,23 @@ export function mundurBulan(tanggal: string, n: number): string {
   const akhir = new Date(Date.UTC(th, bl + 1, 0)).getUTCDate()
   return `${th}-${String(bl + 1).padStart(2, '0')}-${String(Math.min(d, akhir)).padStart(2, '0')}`
 }
+
+// ---------------------------------------------------------------- cap lunas & sapaan
+
+const fCap = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+/** Tanggal di cap LUNAS nota: "2026-12-16" → "16 DES 2026". */
+export function tanggalCap(isoTanggal: string): string {
+  return fCap.format(new Date(`${isoTanggal}T12:00:00Z`)).replace('.', '').toUpperCase()
+}
+
+const fJamAngka = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: ZONA_WAKTU })
+
+/** Sapaan menurut jam Jakarta: 04–10 pagi, 11–14 siang, 15–17 sore, selebihnya malam. */
+export function sapaan(d: Date = new Date()): string {
+  const j = Number(fJamAngka.format(d))
+  if (j >= 4 && j < 11) return 'Selamat pagi'
+  if (j >= 11 && j < 15) return 'Selamat siang'
+  if (j >= 15 && j < 18) return 'Selamat sore'
+  return 'Selamat malam'
+}

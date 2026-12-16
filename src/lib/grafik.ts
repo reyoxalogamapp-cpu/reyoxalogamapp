@@ -17,6 +17,15 @@ export function rpRingkas(n: number): string {
   return `${t}${f1.format(a)}`
 }
 
+/**
+ * Perubahan hari ini dibanding kemarin, dalam persen bulat (Beranda): (100, 80) → 25; (60, 80) → −25.
+ * null bila kemarin 0 (tidak bisa dibandingkan).
+ */
+export function persenBanding(kini: number, lalu: number): number | null {
+  if (!(lalu > 0)) return null
+  return Math.round(((kini - lalu) / lalu) * 100)
+}
+
 /** Garis sumbu rapi: 0 sampai ≥ maks dengan langkah 1/2/2,5/5 × 10^k. */
 export function sumbuRapi(maks: number, jumlah = 4): number[] {
   if (!(maks > 0)) return [0]

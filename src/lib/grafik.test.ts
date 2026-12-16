@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { perHari, rpRingkas, sumbuRapi, tujuhHari, untungPerLogam } from './grafik'
+import { perHari, persenBanding, rpRingkas, sumbuRapi, tujuhHari, untungPerLogam } from './grafik'
 
 describe('format & sumbu grafik', () => {
   it('rupiah ringkas', () => {
@@ -65,5 +65,17 @@ describe('untung per logam', () => {
     const u = untungPerLogam(item, barang, 2)
     expect(u.map((x) => x.nama)).toEqual(['Kuningan', 'Lainnya (2 logam)'])
     expect(u.reduce((s, x) => s + x.untung, 0)).toBe(6000)
+  })
+})
+
+describe('persenBanding (hari ini vs kemarin)', () => {
+  it('persen bulat, naik/turun; kemarin 0 → null', () => {
+    expect(persenBanding(100, 80)).toBe(25)
+    expect(persenBanding(60, 80)).toBe(-25)
+    expect(persenBanding(80, 80)).toBe(0)
+    expect(persenBanding(0, 80)).toBe(-100)
+    expect(persenBanding(1, 3)).toBe(-67)
+    expect(persenBanding(500, 0)).toBeNull()
+    expect(persenBanding(0, 0)).toBeNull()
   })
 })

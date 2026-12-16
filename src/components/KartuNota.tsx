@@ -4,6 +4,7 @@ import { Badge } from './Badge'
 import { Ikon, type NamaIkon } from './Ikon'
 import { Sorot } from './Sorot'
 import { TandaBelumLunas } from './TandaBelumLunas'
+import { TandaLunas } from './TandaLunas'
 import { angkaKg, rupiah } from '../lib/format'
 import type { JenisNota } from '../lib/hitung'
 import { NAMA_JENIS, labelPihak, logamNota, namaCustomer, type LogamDalamNota, type NotaRingkas } from '../lib/notaRingkas'
@@ -47,7 +48,7 @@ export function StatusNota({ n }: { n: NotaRingkas }) {
           <span className="text-[12px] font-bold text-teks tabular-nums">sisa {rupiah(sisa)}</span>
         </>
       ) : (
-        <Badge varian="hijau">Lunas</Badge>
+        <TandaLunas />
       )}
       {(n.jumlah_ubah ?? 0) > 0 && <Badge varian="abu">Diubah</Badge>}
     </span>

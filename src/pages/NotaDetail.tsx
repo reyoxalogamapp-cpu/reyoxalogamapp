@@ -14,6 +14,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Pesan, usePesan } from '../components/Pesan'
 import { SegmentedTabs } from '../components/SegmentedTabs'
 import { TandaBelumLunas } from '../components/TandaBelumLunas'
+import { TandaLunas } from '../components/TandaLunas'
 import { Tombol, kelasTombol } from '../components/Tombol'
 import { useBarang } from '../hooks/queries/barang'
 import { useBatalNota, useCekUbahNota, useNota, useRiwayatUbah, type IsiLamaNota } from '../hooks/queries/nota'
@@ -122,6 +123,8 @@ function IsiNota({ n }: { n: Nota }) {
     catatan: pengaturan?.catatan_nota ?? '',
   }
   const kertas = <KertasA4 usaha={usaha} {...dok} />
+  // Pratinjau di layar: cap LUNAS dihentakkan sekali (versi cetak & ukuran penuh tanpa animasi)
+  const kertasLayar = <KertasA4 usaha={usaha} {...dok} animasi />
 
   // Siapkan modul PDF & font lebih awal supaya tombol terasa cepat.
   useEffect(() => {
@@ -182,7 +185,7 @@ function IsiNota({ n }: { n: Nota }) {
           aria-label={`Buka ${dok.judul.toLowerCase()} ${n.nomor} ukuran penuh`}
           className="block w-full cursor-zoom-in border-0 bg-transparent p-0 text-left"
         >
-          {kertas}
+          {kertasLayar}
         </button>
         <span className="text-center text-[12px] text-teks-2">Ketuk kertas untuk melihat ukuran penuh</span>
       </section>
@@ -280,6 +283,7 @@ function InfoNota({ n, pencatat, owner, namaPengguna }: { n: Nota; pencatat: str
   }
   if (n.catatan) baris.push(['Catatan', n.catatan])
   const belumLunas = sisi.some((s) => s.sisa > 0)
+  const lunas = n.status !== 'batal' && !belumLunas
 
   return (
     <section aria-label="Ringkasan nota" className="flex flex-col gap-3 rounded-kartu border border-garis bg-putih p-4 shadow-tipis">
@@ -292,6 +296,7 @@ function InfoNota({ n, pencatat, owner, namaPengguna }: { n: Nota; pencatat: str
           {n.status === 'batal' ? <Badge varian="merah">Dibatalkan</Badge> : <Badge varian="hijau">Tersimpan</Badge>}
           {(n.jumlah_ubah ?? 0) > 0 && <Badge varian="abu">Diubah</Badge>}
           {belumLunas && <TandaBelumLunas tanggal={n.tanggal} />}
+          {lunas && <TandaLunas varian="tegas" />}
         </span>
       </div>
       <dl className="m-0 grid grid-cols-[fit-content(55%)_1fr] gap-x-4 gap-y-1.5 text-[14px]">
@@ -335,7 +340,7 @@ function PelunasanNota({ n, owner, namaPengguna }: { n: Nota; owner: boolean; na
         Pelunasan
       </h2>
       <p className="m-0 text-[12px] text-teks-2">
-        Sisa yang dibayar belakangan masuk/keluar kas pada tanggal pelunasan; yang dibayar dari saldo tidak mengubah kas. Nota cetak tidak berubah.
+        Sisa yang dibayar belakangan masuk/keluar kas pada tanggal pelunasan; yang dibayar dari saldo tidak mengubah kas. Setelah lunas, nota (pratinjau, print, PDF) mendapat cap LUNAS.
       </p>
       {sisi.map((s) => {
         const riwayat = n.pelunasan.filter((p) => p.pihak === s.pihak)
@@ -343,9 +348,11 @@ function PelunasanNota({ n, owner, namaPengguna }: { n: Nota; owner: boolean; na
           <div key={s.pihak} className="flex flex-col gap-1.5 border-t border-garis pt-2.5">
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-[14px] font-semibold">Sisa {ARAH_PIHAK[s.pihak]}</span>
-              <span className={`shrink-0 text-[16px] font-extrabold tabular-nums ${s.sisa > 0 ? '' : 'text-hijau'}`}>
-                {s.sisa > 0 ? rupiah(s.sisa) : 'Lunas'}
-              </span>
+              {s.sisa > 0 ? (
+                <span className="shrink-0 text-[16px] font-extrabold tabular-nums">{rupiah(s.sisa)}</span>
+              ) : (
+                <TandaLunas />
+              )}
             </div>
             {riwayat.length > 0 && (
               <ul className="m-0 flex list-none flex-col p-0" aria-label={`Riwayat pelunasan ${ARAH_PIHAK[s.pihak]}`}>

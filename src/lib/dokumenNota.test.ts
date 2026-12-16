@@ -101,8 +101,43 @@ describe('dokumenNota (SPEC 9)', () => {
     expect(dokumenNota(nl, 'x', 'jual').dp).toBe(0)
   })
 
-  it('nota batal ditandai', () => {
-    expect(dokumenNota({ ...NB, status: 'batal' }, 'x').batal).toBe(true)
+  it('nota batal ditandai (tanpa cap LUNAS)', () => {
+    const d = dokumenNota({ ...NB, status: 'batal' }, 'x')
+    expect(d.batal).toBe(true)
+    expect(d.lunas).toBeNull()
+  })
+
+  it('cap LUNAS: dibayar penuh saat nota → tanggal nota (Jakarta)', () => {
+    // 2026-11-29T18:30Z = 30 Nov 01.30 WIB
+    expect(dokumenNota({ ...NB, tanggal: '2026-11-29T18:30:00Z' }, 'x').lunas).toBe('2026-11-30')
+    // saldo menutup semua juga lunas
+    expect(dokumenNota({ ...NB, potong_saldo: NB.total }, 'x').lunas).toBe('2026-11-29')
+  })
+
+  it('cap LUNAS: ada sisa → kosong sampai dilunasi; tanggal = pelunasan terakhir pihak itu', () => {
+    const dp = { ...NB, dp: 1000000 }
+    expect(dokumenNota(dp, 'x').lunas).toBeNull()
+    const sebagian = { ...dp, pelunasan: [{ pihak: 'penjual', jumlah: 500000, tanggal: '2026-12-01' }] }
+    expect(dokumenNota(sebagian, 'x').lunas).toBeNull()
+    const penuh = {
+      ...dp,
+      pelunasan: [
+        { pihak: 'penjual', jumlah: 689000, tanggal: '2026-12-05' },
+        { pihak: 'penjual', jumlah: 500000, tanggal: '2026-12-01' },
+      ],
+    }
+    expect(dokumenNota(penuh, 'x').lunas).toBe('2026-12-05')
+    // belum lunas tanpa DP (hutang penuh)
+    expect(dokumenNota({ ...NB, belum_lunas: true }, 'x').lunas).toBeNull()
+  })
+
+  it('cap LUNAS transaksi langsung: tiap dokumen memakai pihaknya sendiri', () => {
+    const nl = { ...NL, dp: 40000, pelunasan: [{ pihak: 'pembeli', jumlah: 5000000, tanggal: '2026-12-02' }] }
+    expect(dokumenNota(nl, 'x', 'jual').lunas).toBe('2026-12-02')
+    expect(dokumenNota(nl, 'x', 'beli').lunas).toBe('2026-11-29')
+    const hutangPenjual = { ...NL, belum_lunas_beli: true }
+    expect(dokumenNota(hutangPenjual, 'x', 'jual').lunas).toBe('2026-11-29')
+    expect(dokumenNota(hutangPenjual, 'x', 'beli').lunas).toBeNull()
   })
 
   it('nama file aman', () => {

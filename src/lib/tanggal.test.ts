@@ -9,6 +9,8 @@ import {
   namaBulan,
   namaBulanSaja,
   rentangBulan,
+  sapaan,
+  tanggalCap,
   tanggalHariBulan,
   tanggalJamNota,
   tanggalJamPendek,
@@ -76,5 +78,21 @@ describe('mundurBulan', () => {
     expect(mundurBulan('2028-05-31', 3)).toBe('2028-02-29')
     expect(mundurBulan('2027-01-15', 1)).toBe('2026-12-15')
     expect(mundurBulan('2026-03-31', 1)).toBe('2026-02-28')
+  })
+})
+
+describe('tanggalCap & sapaan', () => {
+  it('tanggal cap LUNAS huruf besar', () => {
+    expect(tanggalCap('2026-12-16')).toBe('16 DES 2026')
+    expect(tanggalCap('2027-05-01')).toBe('1 MEI 2027')
+    expect(tanggalCap('2027-08-31')).toBe('31 AGU 2027')
+  })
+  it('sapaan menurut jam Jakarta (UTC+7)', () => {
+    expect(sapaan(new Date('2026-12-15T21:30:00Z'))).toBe('Selamat pagi') // 04.30
+    expect(sapaan(new Date('2026-12-16T03:59:00Z'))).toBe('Selamat pagi') // 10.59
+    expect(sapaan(new Date('2026-12-16T04:00:00Z'))).toBe('Selamat siang') // 11.00
+    expect(sapaan(new Date('2026-12-16T08:00:00Z'))).toBe('Selamat sore') // 15.00
+    expect(sapaan(new Date('2026-12-16T11:00:00Z'))).toBe('Selamat malam') // 18.00
+    expect(sapaan(new Date('2026-12-15T20:59:00Z'))).toBe('Selamat malam') // 03.59
   })
 })

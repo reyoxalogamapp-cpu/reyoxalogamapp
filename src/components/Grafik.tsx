@@ -17,19 +17,34 @@ const hariBulan = (t: string) => fHariBulan.format(new Date(`${t}T12:00:00Z`))
 /**
  * Batang mini 7 hari (bukan grafik rinci): hari-hari lalu redup, hari ini disorot.
  * Tidak ada sumbu; nilai lengkap dibacakan lewat label aksesibel.
+ * `animasi` = batang tumbuh dari bawah satu per satu (Beranda), mulai setelah `jeda` ms.
  */
-export function MiniBatang({ nilai, tanggal, label, gelap = false }: { nilai: number[]; tanggal: string[]; label: string; gelap?: boolean }) {
+export function MiniBatang({
+  nilai,
+  tanggal,
+  label,
+  gelap = false,
+  animasi = false,
+  jeda = 0,
+}: {
+  nilai: number[]
+  tanggal: string[]
+  label: string
+  gelap?: boolean
+  animasi?: boolean
+  jeda?: number
+}) {
   const maks = Math.max(...nilai, 0)
   const ringkas = nilai.map((n, i) => `${hariBulan(tanggal[i])} ${rupiah(n)}`).join(', ')
   return (
-    <div role="img" aria-label={`${label} 7 hari terakhir: ${ringkas}`} className={`flex items-end gap-[3px] ${gelap ? 'h-7' : 'h-7 tablet:h-10'}`}>
+    <div role="img" aria-label={`${label} 7 hari terakhir: ${ringkas}`} className="flex h-7 items-end gap-[3px] tablet:h-10">
       {nilai.map((n, i) => {
         const hariIni = i === nilai.length - 1
         const tinggi = maks > 0 && n > 0 ? Math.max(12, (n / maks) * 100) : 0
         return (
           <span
             key={tanggal[i]}
-            className={`w-full max-w-2.5 rounded-t-[3px] ${gelap ? '' : 'tablet:max-w-5'} ${
+            className={`w-full max-w-2.5 rounded-t-[3px] tablet:max-w-5 ${animasi ? 'origin-bottom animate-tumbuh' : ''} ${
               tinggi === 0
                 ? hariIni
                   ? gelap
@@ -46,7 +61,7 @@ export function MiniBatang({ nilai, tanggal, label, gelap = false }: { nilai: nu
                     ? 'bg-krem-garis/45'
                     : 'bg-garis-2'
             }`}
-            style={tinggi ? { height: `${tinggi}%` } : undefined}
+            style={{ height: tinggi ? `${tinggi}%` : undefined, animationDelay: animasi ? `${jeda + i * 55}ms` : undefined }}
           />
         )
       })}
@@ -54,13 +69,19 @@ export function MiniBatang({ nilai, tanggal, label, gelap = false }: { nilai: nu
   )
 }
 
-/** Bar tipis 8 px (meter): panjang = nilai ÷ maks. Warna isi = identitas (mis. warna logam). */
-export function BarMeter({ nilai, maks, warna }: { nilai: number; maks: number; warna?: string }) {
+/**
+ * Bar tipis 8 px (meter): panjang = nilai ÷ maks. Warna isi = identitas (mis. warna logam).
+ * `animasi` = terisi dari kiri setelah `jeda` ms (Beranda).
+ */
+export function BarMeter({ nilai, maks, warna, animasi = false, jeda = 0 }: { nilai: number; maks: number; warna?: string; animasi?: boolean; jeda?: number }) {
   const persen = maks > 0 ? Math.max(0, Math.min(100, (nilai / maks) * 100)) : 0
   return (
     <span aria-hidden="true" className="block h-2 w-full overflow-hidden rounded-full bg-latar">
       {persen > 0 && (
-        <span className="block h-full rounded-full" style={{ width: `${Math.max(persen, 2)}%`, background: warna ?? 'var(--color-emas)' }} />
+        <span
+          className={`block h-full rounded-full ${animasi ? 'origin-left animate-isi' : ''}`}
+          style={{ width: `${Math.max(persen, 2)}%`, background: warna ?? 'var(--color-emas)', animationDelay: animasi ? `${jeda}ms` : undefined }}
+        />
       )}
     </span>
   )

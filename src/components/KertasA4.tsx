@@ -3,6 +3,8 @@ import { angka, angkaKg, rupiah } from '../lib/format'
 import { tanggalJamNota } from '../lib/tanggal'
 import { tanpaContoh } from '../lib/teks'
 import { terbilang } from '../lib/terbilang'
+import { CAP, TURUN_CAP } from '../lib/capLunas'
+import { CapLunas } from './CapLunas'
 import { Logo } from './Logo'
 
 export interface BarisKertas {
@@ -33,6 +35,10 @@ export interface KertasA4Props {
   belumLunas?: boolean
   /** Nota dibatalkan: cap "DIBATALKAN" merah miring (SPEC 7 & 9) */
   batal?: boolean
+  /** Tanggal lunas "YYYY-MM-DD": cap LUNAS hijau di atas tanda tangan "Hormat kami" */
+  lunas?: string | null
+  /** Cap LUNAS dihentakkan sekali saat muncul (pratinjau di layar saja, bukan cetak) */
+  animasi?: boolean
 }
 
 const BARIS_MINIMAL = 4
@@ -47,7 +53,23 @@ const pt = (n: number) => mm(n * 0.3528)
  * kotak penjual/pembeli & pembayaran, tabel, terbilang, total, tanda tangan.
  * Ukuran mengikuti lebar wadah, seperti kertas yang dikecilkan. Untung tidak pernah tercetak.
  */
-export function KertasA4({ usaha, judul, nomor, waktu, pihak, pembayaran, dicatatOleh, baris, totalBerat, total, dp = 0, belumLunas = false, batal = false }: KertasA4Props) {
+export function KertasA4({
+  usaha,
+  judul,
+  nomor,
+  waktu,
+  pihak,
+  pembayaran,
+  dicatatOleh,
+  baris,
+  totalBerat,
+  total,
+  dp = 0,
+  belumLunas = false,
+  batal = false,
+  lunas = null,
+  animasi = false,
+}: KertasA4Props) {
   const alamat = tanpaContoh(usaha.alamat).trim()
   const wa = tanpaContoh(usaha.wa).trim()
   const kosong = Math.max(0, BARIS_MINIMAL - baris.length)
@@ -232,10 +254,16 @@ export function KertasA4({ usaha, judul, nomor, waktu, pihak, pembayaran, dicata
         {/* Tanda tangan */}
         <div className="mt-auto grid grid-cols-2 text-center" style={{ gap: mm(20), paddingTop: mm(18) }}>
           {[
-            { judul: `${pihak.label},`, nama: pihak.nama ?? '' },
-            { judul: 'Hormat kami,', nama: usaha.nama },
+            { judul: `${pihak.label},`, nama: pihak.nama ?? '', cap: false },
+            { judul: 'Hormat kami,', nama: usaha.nama, cap: !batal && !!lunas },
           ].map((t) => (
-            <div key={t.judul} className="flex flex-col items-center">
+            <div key={t.judul} className="relative flex flex-col items-center">
+              {t.cap && lunas && (
+                // Garis dasar "Hormat kami," ± 3,7 mm dari atas kolom; pusat cap TURUN_CAP mm di bawahnya (sama dengan PDF)
+                <span className="pointer-events-none absolute left-1/2 -translate-x-1/2" style={{ top: mm(3.7 + TURUN_CAP - CAP.tinggi / 2) }}>
+                  <CapLunas tanggal={lunas} animasi={animasi} />
+                </span>
+              )}
               <span className="font-bold">{t.judul}</span>
               <span className="w-full border-t border-teks" style={{ marginTop: mm(22), paddingTop: mm(2) }}>
                 {t.nama}

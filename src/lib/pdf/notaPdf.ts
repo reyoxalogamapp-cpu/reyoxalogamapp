@@ -5,14 +5,16 @@
  */
 import { GState } from 'jspdf'
 import { autoTable } from 'jspdf-autotable'
+import { CAP, ISI_CAP as I, TURUN_CAP } from '../capLunas'
 import type { DokumenNota } from '../dokumenNota'
 import { angka, angkaKg, rupiah } from '../format'
-import { tanggalJamNota } from '../tanggal'
+import { tanggalCap, tanggalJamNota } from '../tanggal'
 import { terbilang } from '../terbilang'
 import {
   ABU,
   EMAS_TUA,
   GARIS_TABEL,
+  HIJAU,
   HITAM,
   ISI,
   KANAN,
@@ -28,6 +30,8 @@ import {
   mulaiPdf,
   yAkhirTabel,
   type DataUsaha,
+  type Gaya,
+  type Kanvas,
 } from './dasarPdf'
 
 export type { DataUsaha } from './dasarPdf'
@@ -183,6 +187,8 @@ export async function buatPdfNota(dok: DokumenNota, usaha: DataUsaha): Promise<F
     huruf(10)
     doc.text(t.nama, tengah, yTtd + 29, { align: 'center' })
   })
+  // Cap LUNAS di atas tanda tangan "Hormat kami" (sama dengan pratinjau KertasA4)
+  if (dok.lunas && !dok.batal) gambarCapLunas(k, M + lebarTtd + 22 + lebarTtd / 2, yTtd + TURUN_CAP, dok.lunas)
 
   // ---------- Footer (tiap halaman) & cap batal ----------
   gambarFooter(k, (i, n) => (n > 1 ? `${dok.nomor} · hal. ${i}/${n}` : dok.nomor))
@@ -200,4 +206,55 @@ export async function buatPdfNota(dok: DokumenNota, usaha: DataUsaha): Promise<F
   }
 
   return keFile(k, `${dok.judul} ${dok.nomor}`, dok.namaFile)
+}
+
+/**
+ * Cap LUNAS, bentuknya sama dengan CapLunas di layar: bingkai ganda membulat, "LUNAS",
+ * tanggal di antara dua garis, hijau 90 %, miring CAP.miring derajat. (cx, cy) = pusat cap.
+ * Koordinat di bawah mengikuti viewBox SVG CapLunas (0..lebar, 0..tinggi), lalu diputar.
+ */
+function gambarCapLunas(k: Kanvas, cx: number, cy: number, tanggal: string) {
+  const { doc, huruf } = k
+  const { lebar: w, tinggi: h, miring } = CAP
+  const sudut = (miring * Math.PI) / 180
+  const cos = Math.cos(sudut)
+  const sin = Math.sin(sudut)
+  // titik di viewBox cap → titik halaman (diputar berlawanan arah jarum jam di sekitar pusat)
+  const p = (x: number, y: number): [number, number] => {
+    const lx = x - w / 2
+    const ly = y - h / 2
+    return [cx + lx * cos + ly * sin, cy - lx * sin + ly * cos]
+  }
+  const bingkai = (x0: number, y0: number, x1: number, y1: number, r: number, tebal: number) => {
+    const q = r * 0.5523 // titik kendali busur seperempat lingkaran
+    doc.setLineWidth(tebal)
+    doc.moveTo(...p(x0 + r, y0))
+    doc.lineTo(...p(x1 - r, y0))
+    doc.curveTo(...p(x1 - r + q, y0), ...p(x1, y0 + r - q), ...p(x1, y0 + r))
+    doc.lineTo(...p(x1, y1 - r))
+    doc.curveTo(...p(x1, y1 - r + q), ...p(x1 - r + q, y1), ...p(x1 - r, y1))
+    doc.lineTo(...p(x0 + r, y1))
+    doc.curveTo(...p(x0 + r - q, y1), ...p(x0, y1 - r + q), ...p(x0, y1 - r))
+    doc.lineTo(...p(x0, y0 + r))
+    doc.curveTo(...p(x0, y0 + r - q), ...p(x0 + r - q, y0), ...p(x0 + r, y0))
+    doc.close()
+    doc.stroke()
+  }
+  const tulis = (isi: string, ukuranMm: number, gaya: Gaya, jarak: number, yGaris: number) => {
+    huruf(ukuranMm / 0.3528, gaya, HIJAU)
+    const lebar = doc.getTextWidth(isi) + jarak * (isi.length - 1)
+    doc.text(isi, ...p(w / 2 - lebar / 2, yGaris), { angle: miring, charSpace: jarak })
+  }
+
+  doc.setGState(new GState({ opacity: 0.9 }))
+  doc.setDrawColor(...HIJAU)
+  doc.setLineCap('round')
+  for (const b of [I.luar, I.dalam]) bingkai(b.tepi, b.tepi, w - b.tepi, h - b.tepi, b.sudut, b.tebal)
+  doc.setLineWidth(I.garis.tebal)
+  doc.line(...p(I.garis.kiri[0], I.garis.y), ...p(I.garis.kiri[1], I.garis.y))
+  doc.line(...p(I.garis.kanan[0], I.garis.y), ...p(I.garis.kanan[1], I.garis.y))
+  tulis('LUNAS', I.lunas.ukuran, 'xb', I.lunas.jarak, I.lunas.y)
+  tulis(tanggalCap(tanggal), I.tanggal.ukuran, 'bold', I.tanggal.jarak, I.tanggal.y)
+  doc.setLineCap('butt')
+  doc.setGState(new GState({ opacity: 1 }))
 }

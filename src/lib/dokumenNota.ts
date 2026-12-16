@@ -8,6 +8,7 @@
  */
 import type { JenisNota } from './hitung'
 import { bayarTunai, dpCetak } from './sisa'
+import { hariIniJakarta } from './tanggal'
 
 interface Pihak {
   nama: string
@@ -36,6 +37,8 @@ export interface NotaTersimpan {
   belum_lunas_beli?: boolean
   penjual: Pihak | null
   pembeli: Pihak | null
+  /** Pelunasan sisa yang dibayar belakangan (0012); tanggal "YYYY-MM-DD" */
+  pelunasan?: { pihak: string; jumlah: number; tanggal: string }[]
   nota_item: {
     urut: number
     kotor_kg: number
@@ -76,6 +79,11 @@ export interface DokumenNota {
   /** Tidak lunas saat nota dibuat: baris DP & SISA tetap dicetak walau DP 0 (hutang penuh) */
   belumLunas: boolean
   batal: boolean
+  /**
+   * Tanggal lunas "YYYY-MM-DD" untuk cap LUNAS: tanggal nota bila dibayar penuh saat nota,
+   * atau tanggal pelunasan terakhir bila sisanya dilunasi belakangan. null = belum lunas / batal.
+   */
+  lunas: string | null
   /** "NB-0012_Pak-Slamet.pdf" (SPEC 9) */
   namaFile: string
   /** Teks pesan saat dibagikan: "Nota NB-0012 dari Reyoxa Logam" */
@@ -99,6 +107,13 @@ export function dokumenNota(n: NotaTersimpan, dicatatOleh: string, sisi: SisiNot
   const potong = pakaiHargaBeli ? n.potong_saldo_beli : n.potong_saldo
   const dp = pakaiHargaBeli ? n.dp_beli : n.dp
   const belum = (pakaiHargaBeli ? n.belum_lunas_beli : n.belum_lunas) ?? false
+  const sisaSaatNota = tagihan - potong - bayarTunai(tagihan, potong, dp, belum)
+  const pelunasan = (n.pelunasan ?? []).filter((p) => p.pihak === (untukPenjual ? 'penjual' : 'pembeli'))
+  const dilunasi = pelunasan.reduce((s, p) => s + p.jumlah, 0)
+  const batal = n.status === 'batal'
+  let lunas: string | null = null
+  if (!batal && sisaSaatNota - dilunasi <= 0)
+    lunas = sisaSaatNota > 0 && pelunasan.length > 0 ? pelunasan.map((p) => p.tanggal).sort().at(-1)! : hariIniJakarta(new Date(n.tanggal))
 
   const baris = [...n.nota_item]
     .sort((a, b) => a.urut - b.urut)
@@ -127,8 +142,9 @@ export function dokumenNota(n: NotaTersimpan, dicatatOleh: string, sisi: SisiNot
     total: tagihan,
     // Potongan saldo tampil sebagai DP (keputusan owner 2026-12-09)
     dp: dpCetak(tagihan, potong, dp),
-    belumLunas: tagihan - potong - bayarTunai(tagihan, potong, dp, belum) > 0,
-    batal: n.status === 'batal',
+    belumLunas: sisaSaatNota > 0,
+    batal,
+    lunas,
     namaFile: `${n.nomor}_${namaUntukFile(nama ?? 'customer')}.pdf`,
     teksBagikan: `Nota ${n.nomor} dari Reyoxa Logam`,
     noHp: pihak?.no_hp ?? null,
