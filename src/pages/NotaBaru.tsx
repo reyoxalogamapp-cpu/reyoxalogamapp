@@ -79,6 +79,9 @@ export default function NotaBaru() {
   const jenis: JenisNota = p === 'jual' || p === 'langsung' ? p : 'beli'
   const barang = useBarang()
   const [jenisTunda, setJenisTunda] = useState<JenisNota | null>(null)
+  // HP: tombol Riwayat → Daftar nota; tanya dulu bila nota sudah berisi barang
+  const [tanyaRiwayat, setTanyaRiwayat] = useState(false)
+  const pindah = useNavigate()
   const [kosongkan, setKosongkan] = useState(0)
   /** Nota terakhir masuk antrean perangkat karena sinyal putus (RENCANA-TABLET 3.3). */
   const [diAntre, setDiAntre] = useState(false)
@@ -141,7 +144,22 @@ export default function NotaBaru() {
           <Link to="/" aria-label="Kembali ke beranda" className="flex size-11 shrink-0 items-center justify-center rounded-tombol text-putih">
             <Ikon nama="kembali" tebal={2} />
           </Link>
-          <h1 className="m-0 text-[20px] font-extrabold text-putih">Nota Baru</h1>
+          <h1 className="m-0 min-w-0 flex-1 truncate text-[20px] font-extrabold text-putih">Nota Baru</h1>
+          <Link
+            to="/nota"
+            aria-label="Riwayat nota (Daftar nota)"
+            onClick={(e) => {
+              if (jumlahBaris.current === 0) return
+              e.preventDefault()
+              setTanyaRiwayat(true)
+            }}
+            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-putih/15 bg-hitam-2 py-1 pr-3.5 pl-1 text-[13px] font-bold text-krem no-underline transition-transform duration-150 active:scale-95"
+          >
+            <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-emas-gradasi text-hitam">
+              <Ikon nama="riwayat" ukuran={18} tebal={2} />
+            </span>
+            Riwayat
+          </Link>
         </div>
         {tab('gelap', 'mt-2.5')}
       </header>
@@ -202,6 +220,16 @@ export default function NotaBaru() {
         bahaya
         onYa={() => jenisTunda && gantiJenis(jenisTunda)}
         onBatal={() => setJenisTunda(null)}
+      />
+      <ConfirmDialog
+        buka={tanyaRiwayat}
+        judul="Buka riwayat nota?"
+        isi="Barang yang sudah diisi di nota ini belum disimpan dan akan hilang."
+        teksYa="Buka riwayat"
+        teksBatal="Lanjut isi nota"
+        bahaya
+        onYa={() => pindah('/nota')}
+        onBatal={() => setTanyaRiwayat(false)}
       />
     </>
   )

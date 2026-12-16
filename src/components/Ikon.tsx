@@ -21,6 +21,7 @@ type IkonLain =
   | 'keluarBarang'
   | 'kalender'
   | 'cari'
+  | 'riwayat'
 
 /** Path ikon garis 24×24. Beranda/Nota/Audit/Buku/Laporan disalin dari mockup; sisanya gaya garis yang sama. */
 const PATH: Record<IkonNama | IkonLain, string[]> = {
@@ -62,6 +63,8 @@ const PATH: Record<IkonNama | IkonLain, string[]> = {
   keluarBarang: ['M12 14V3', 'M7.5 7.5 12 3l4.5 4.5', 'M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4'],
   kalender: ['M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M3 10h18', 'M8 3v4M16 3v4', 'M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01'],
   cari: ['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'M20.5 20.5 16 16'],
+  // Buku riwayat (tombol ke Daftar nota di Nota Baru HP): buku tertutup dengan jam
+  riwayat: ['M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20', 'M13 13.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M13 7.7v1.8l1.2 1.1'],
 }
 
 export type NamaIkon = keyof typeof PATH
